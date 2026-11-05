@@ -36,6 +36,41 @@ test("signs in with a password, shows the member and signs out", async ({
   await expect(page).toHaveURL(/\/login\?returnTo=/);
 });
 
+test("sends a signed-in member away from the auth screens", async ({ page }) => {
+  await signIn(page);
+
+  // A return target that points back at sign-in must not loop.
+  await page.goto("/login?returnTo=%2Flogin");
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  // A real deep link is kept.
+  await page.goto("/login?returnTo=%2Fdashboard%2Forganizations");
+  await expect(page).toHaveURL(/\/dashboard\/organizations$/);
+
+  await page.goto("/signup");
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("renders sign-in when the session lookup fails", async ({ page, context }) => {
+  await context.addCookies([
+    {
+      name: "__Host-almonac_sid",
+      value: "C".repeat(43),
+      domain: "localhost",
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "Lax",
+    },
+  ]);
+
+  await page.goto("/login");
+
+  await expect(
+    page.getByRole("heading", { name: "Sign in to Almonac" }),
+  ).toBeVisible();
+});
+
 test.describe("narrow viewport", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

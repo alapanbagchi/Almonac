@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { buttonVariants } from "@/components/ui/button";
+import { defaultLanding } from "@/lib/auth/landing";
 import { getSession } from "@/lib/auth/session";
 import { toSessionHospitals, toSessionUser } from "@/lib/auth/session-view";
 
@@ -21,12 +22,9 @@ export default async function DashboardLayout({
     return <DashboardUnavailable />;
   }
   if (session === null) redirect("/login?returnTo=/dashboard");
-  if (
-    session.memberships.length === 0 &&
-    !session.permissions.includes("platform.manage")
-  ) {
-    redirect("/organizations/new");
-  }
+  // A member without an organisation cannot use the dashboard yet.
+  const landing = defaultLanding(session);
+  if (landing !== "/dashboard") redirect(landing);
 
   const hospitals = toSessionHospitals(session);
   const user = toSessionUser(session);

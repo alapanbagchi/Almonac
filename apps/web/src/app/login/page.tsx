@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { Suspense } from "react";
 
-import { AuthShell } from "@/components/auth/form-parts";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { loginErrorMessage } from "@/lib/auth/login-error";
+import { redirectIfSignedIn } from "@/lib/auth/redirect-if-signed-in";
 import { normaliseReturnTo } from "@/lib/auth/return-to";
 
 export const metadata: Metadata = {
@@ -24,35 +23,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   // Blocking on the request is what produces per-request scripts with a nonce.
   await connection();
 
-  return (
-    <Suspense fallback={<LoginFallback />}>
-      <LoginContent searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
-async function LoginContent({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const returnTo = safeReturnTo(params.returnTo);
+  await redirectIfSignedIn(returnTo);
+
   return (
     <SignInForm
       returnTo={returnTo}
       message={loginErrorMessage(params.error)}
       verified={params.verified === "1"}
     />
-  );
-}
-
-function LoginFallback() {
-  return (
-    <AuthShell
-      title="Sign in to Almonac"
-      subtitle="Use the email and password for your account."
-    >
-      <p role="status" className="text-sm text-moss-bright">
-        Loading the sign-in form.
-      </p>
-    </AuthShell>
   );
 }
 
