@@ -48,7 +48,7 @@ These are standing instructions from the product owner. Apply them to every UI t
 ### Assets
 - Logo: `public/logo.svg` (abstract monogram mark, 1317×1194 viewBox; render via the `logo-mark` utility which masks it in parchment, e.g. `aspect-[1317/1194] w-[64px]`).
 - App background: flat `bg-background` (#1E201E).
-- Dashboard header shows the signed-in member's hospital memberships (`src/lib/auth/session-view.ts` maps the API session; logo `public/hospital/logo.svg`; organisation name as slogan). `OrganisationSwitcher` changes the organisation in the URL and `HospitalSwitcher` only switches between verified memberships; adding a hospital belongs to the admin plane. `LogoTile` samples the logo at runtime: light logos get a dark tile, dark logos a light one.
+- The dashboard header is the organisation selector: it shows the selected organisation's name over the default logo (`public/hospital/logo.svg`) and opens `OrganisationSwitcher` when clicked. The menu lists the member's organisations and, with `platform.manage`, an Add organisation action; changing organisation keeps the current section. `HospitalSwitcher` only switches between verified hospital memberships; adding a hospital belongs to the admin plane. `LogoTile` samples the logo at runtime: light logos get a dark tile, dark logos a light one.
 
 ### Working style
 - The hard part is the layout in the reference image, not the design decisions. Match the reference and move on; don't invent alternatives or re-derive the design system.

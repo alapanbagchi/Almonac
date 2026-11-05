@@ -11,7 +11,6 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import {
-  HOSPITAL_LOGO,
   type SessionHospital,
   type SessionOrganisation,
   type SessionUser,
@@ -19,55 +18,25 @@ import {
 
 import { DashboardNav } from "./dashboard-nav";
 import { HospitalSwitcher } from "./hospital-switcher";
-import { LogoTile } from "./logo-tile";
 import { OrganisationSwitcher } from "./organisation-switcher";
-
-function HospitalBrand({
-  hospital,
-  tileSize,
-  showSlogan,
-}: {
-  hospital: SessionHospital;
-  tileSize: number;
-  showSlogan: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <LogoTile src={hospital.logo} alt={hospital.name + " logo"} size={tileSize} />
-      <span className="min-w-0">
-        <span className="block truncate text-[15px] leading-snug font-semibold text-foreground">
-          {hospital.name}
-        </span>
-        {showSlogan ? (
-          <span className="mt-0.5 block truncate text-[13px] leading-snug text-moss-bright">
-            {hospital.type}
-          </span>
-        ) : null}
-      </span>
-    </div>
-  );
-}
 
 export function DashboardSidebar({
   hospitals,
   organisations,
   organisationId,
+  canCreateOrganisation,
   user,
 }: {
   hospitals: SessionHospital[];
   organisations: SessionOrganisation[];
   organisationId: string;
+  canCreateOrganisation: boolean;
   user: SessionUser;
 }) {
   const [open, setOpen] = React.useState(false);
   const [currentId, setCurrentId] = React.useState(hospitals[0]?.id ?? "");
-  const selected = hospitals.find((hospital) => hospital.id === currentId) ?? hospitals[0];
-  const current: SessionHospital = selected ?? {
-    id: "workspace",
-    name: "Almonac",
-    type: "No hospital access",
-    logo: HOSPITAL_LOGO,
-  };
+  const currentHospitalId =
+    hospitals.find((hospital) => hospital.id === currentId)?.id ?? hospitals[0]?.id ?? "";
 
   return (
     <>
@@ -87,16 +56,18 @@ export function DashboardSidebar({
           <SheetContent side="left" className="gap-0 border-border bg-ink-deep p-4">
             <SheetTitle className="sr-only">Dashboard navigation</SheetTitle>
             <div className="pr-10">
-              <HospitalBrand hospital={current} tileSize={44} showSlogan={true} />
-            </div>
-            <div className="mt-4">
-              <OrganisationSwitcher organisations={organisations} currentId={organisationId} />
+              <OrganisationSwitcher
+                organisations={organisations}
+                currentId={organisationId}
+                canCreate={canCreateOrganisation}
+                size={40}
+              />
             </div>
             {hospitals.length > 0 ? (
-              <div className="mt-2">
+              <div className="mt-4">
                 <HospitalSwitcher
                   hospitals={hospitals}
-                  currentId={current.id}
+                  currentId={currentHospitalId}
                   onSelect={setCurrentId}
                 />
               </div>
@@ -118,18 +89,27 @@ export function DashboardSidebar({
             </div>
           </SheetContent>
         </Sheet>
-        <HospitalBrand hospital={current} tileSize={32} showSlogan={false} />
+        <div className="min-w-0 flex-1">
+          <OrganisationSwitcher
+            organisations={organisations}
+            currentId={organisationId}
+            canCreate={canCreateOrganisation}
+            size={32}
+          />
+        </div>
       </header>
       <aside className="sticky top-0 hidden h-svh w-72 shrink-0 flex-col border-r border-border bg-ink-deep p-4 lg:flex">
-        <HospitalBrand hospital={current} tileSize={44} showSlogan={true} />
-        <div className="mt-4">
-          <OrganisationSwitcher organisations={organisations} currentId={organisationId} />
-        </div>
+        <OrganisationSwitcher
+          organisations={organisations}
+          currentId={organisationId}
+          canCreate={canCreateOrganisation}
+          size={44}
+        />
         {hospitals.length > 0 ? (
-          <div className="mt-2">
+          <div className="mt-4">
             <HospitalSwitcher
               hospitals={hospitals}
-              currentId={current.id}
+              currentId={currentHospitalId}
               onSelect={setCurrentId}
             />
           </div>

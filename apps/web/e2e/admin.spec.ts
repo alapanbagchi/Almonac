@@ -35,5 +35,18 @@ test("creates an organisation through a server action", async ({ page }) => {
   await page.getByRole("button", { name: "Create organisation" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/dashboard/${CREATED_ORG_ID}/organizations$`));
-  await expect(page.getByText("North Clinic")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "North Clinic" })).toBeVisible();
+
+  // The sidebar brand is the organisation selector.
+  const brand = page.getByRole("combobox", { name: "Select organisation" });
+  await expect(brand).toContainText("North Clinic");
+  await brand.click();
+  await expect(page.getByRole("option", { name: "Add organisation" })).toBeVisible();
+  await page.locator('[data-slot="select-item"]:visible').filter({ hasText: "Almonac" }).click();
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${ORG_ID}/organizations$`));
+  await expect(brand).toContainText("Almonac");
+
+  await brand.click();
+  await page.getByRole("option", { name: "Add organisation" }).click();
+  await expect(page).toHaveURL(/\/organizations\/new$/);
 });
