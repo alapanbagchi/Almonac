@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { AdminEmpty, AdminPageHeader } from "@/components/admin/page-shell";
-import { OrganisationPicker } from "@/components/admin/organisation-picker";
 import { AdminError, AdminLoading } from "@/components/admin/query-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { auditQuery } from "@/lib/admin/queries";
@@ -14,7 +13,7 @@ export function AuditLogView({
   organisationId,
   cursor,
 }: {
-  organisationId: string | null;
+  organisationId: string;
   cursor: string | undefined;
 }) {
   const query = useQuery(auditQuery(organisationId, cursor));
@@ -29,7 +28,7 @@ export function AuditLogView({
     );
   }
 
-  const { organisations, selected, canRead, forbidden, entries, nextCursor } = query.data;
+  const { selected, canRead, forbidden, entries, nextCursor } = query.data;
 
   return (
     <div>
@@ -37,12 +36,6 @@ export function AuditLogView({
         title="Audit Log"
         description="Append-only records of authentication and administration actions. Entries cannot be edited or deleted."
       />
-      <OrganisationPicker
-        organisations={organisations}
-        selectedId={selected?.id ?? null}
-        basePath="/dashboard/audit-log"
-      />
-
       {selected === null ? (
         <AdminEmpty>No organisation is visible to your account.</AdminEmpty>
       ) : forbidden || !canRead ? (
@@ -96,7 +89,7 @@ export function AuditLogView({
           {nextCursor === null ? null : (
             <Link
               className="inline-flex rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-muted"
-              href={`/dashboard/audit-log?organisation=${selected.id}&before=${encodeURIComponent(nextCursor)}`}
+              href={`/dashboard/${organisationId}/audit-log?before=${encodeURIComponent(nextCursor)}`}
             >
               Older entries
             </Link>

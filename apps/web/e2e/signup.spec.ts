@@ -31,7 +31,7 @@ test("verifies the email, signs in and creates the first organisation", async ({
   await expect(page.getByLabel("Organisation address")).toHaveCount(0);
   await page.getByRole("button", { name: "Create organisation" }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard\/[0-9a-f-]+$/);
   await expect(page.getByText("Dev Doctor")).toBeVisible();
 });
 

@@ -12,7 +12,7 @@ test("creates an account from an invitation link", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill("LocalPassword1!");
   await page.getByRole("button", { name: "Create account" }).click();
 
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard\/[0-9a-f-]+$/);
 });
 
 test("accepts an invitation for the signed-in account", async ({ page }) => {

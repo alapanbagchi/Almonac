@@ -5,13 +5,12 @@ import { useQuery } from "@tanstack/react-query";
 import { InvitationActions, MembershipActions } from "@/components/admin/membership-actions";
 import { InviteForm } from "@/components/admin/invite-form";
 import { AdminEmpty, AdminPageHeader } from "@/components/admin/page-shell";
-import { OrganisationPicker } from "@/components/admin/organisation-picker";
 import { AdminError, AdminLoading } from "@/components/admin/query-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { usersQuery } from "@/lib/admin/queries";
 import { queryErrorMessage } from "@/lib/admin/result";
 
-export function UsersView({ organisationId }: { organisationId: string | null }) {
+export function UsersView({ organisationId }: { organisationId: string }) {
   const query = useQuery(usersQuery(organisationId));
 
   if (query.isPending) return <AdminLoading />;
@@ -24,7 +23,7 @@ export function UsersView({ organisationId }: { organisationId: string | null })
     );
   }
 
-  const { organisations, selected, canManage, forbidden, memberships, invitations, roles, hospitals } =
+  const { selected, canManage, forbidden, memberships, invitations, roles, hospitals } =
     query.data;
   const hospitalNames = new Map(hospitals.map((hospital) => [hospital.id, hospital.name]));
 
@@ -34,12 +33,6 @@ export function UsersView({ organisationId }: { organisationId: string | null })
         title="Users & Roles"
         description="Access comes from a membership. Organisation-wide roles never grant clinical access on their own."
       />
-      <OrganisationPicker
-        organisations={organisations}
-        selectedId={selected?.id ?? null}
-        basePath="/dashboard/users"
-      />
-
       {selected === null ? (
         <AdminEmpty>No organisation is visible to your account.</AdminEmpty>
       ) : forbidden || !canManage ? (

@@ -60,8 +60,9 @@ export function CreateOrganisationForm({ first }: { first: boolean }) {
     create.mutate(
       { name: trimmed, slug: organisationSlug(trimmed) },
       {
-        onSuccess: () => {
-          router.push(first ? "/dashboard" : "/dashboard/organizations");
+        onSuccess: (organisation) => {
+          // Always land on the organisation that was just created.
+          router.push(`/dashboard/${organisation.id}${first ? "" : "/organizations"}`);
         },
         onError: (failure) => {
           setError(messageFor(failure));
@@ -98,7 +99,7 @@ export function CreateOrganisationForm({ first }: { first: boolean }) {
       {first ? null : (
         <p className="text-center text-sm text-moss-bright">
           <Link
-            href="/dashboard/organizations"
+            href="/dashboard"
             className="underline-offset-4 hover:text-foreground hover:underline"
           >
             Cancel

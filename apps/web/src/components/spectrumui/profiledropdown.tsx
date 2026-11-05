@@ -17,9 +17,9 @@ type ProfileIcon = React.ComponentType<{
   animate?: boolean;
 }>;
 
-const MENU_ITEMS: { href: string; label: string; icon: ProfileIcon }[] = [
-  { href: "/dashboard/audit-log", label: "Activity log", icon: Clock01 },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings02 },
+const MENU_ITEMS: { path: string; label: string; icon: ProfileIcon }[] = [
+  { path: "/audit-log", label: "Activity log", icon: Clock01 },
+  { path: "/settings", label: "Settings", icon: Settings02 },
 ];
 
 const rowClass =
@@ -29,11 +29,13 @@ export function ProfileDropdown({
   name,
   designation,
   imageSrc,
+  organisationId,
   onNavigate,
 }: {
   name: string;
   designation: string;
   imageSrc: string;
+  organisationId: string;
   onNavigate?: () => void;
 }) {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -52,8 +54,8 @@ export function ProfileDropdown({
             <div className="space-y-0.5 p-2">
               {MENU_ITEMS.map((item) => (
                 <Link
-                  key={item.href}
-                  href={item.href}
+                  key={item.path}
+                  href={`/dashboard/${organisationId}${item.path}`}
                   onClick={onNavigate}
                   className={rowClass + " text-moss-bright hover:bg-bark-raised/60 hover:pl-4 hover:text-foreground"}
                 >

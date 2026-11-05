@@ -43,16 +43,13 @@ function forbidden(error: unknown): boolean {
   return error instanceof AdminApiError && error.status === 403;
 }
 
-/** A requested organisation, or the first one the member can see. */
-function pickOrganisation(
-  organisations: Organisation[],
-  organisationId: string | null,
-): Organisation | null {
-  return (
-    organisations.find((organisation) => organisation.id === organisationId) ??
-    organisations[0] ??
-    null
-  );
+/** The requested organisation, only if the member can see it. */
+async function findOrganisation(
+  context: AdminContext,
+  organisationId: string,
+): Promise<Organisation | null> {
+  const organisations = await listOrganisations(context);
+  return organisations.find((organisation) => organisation.id === organisationId) ?? null;
 }
 
 export async function loadOrganisationsData(): Promise<OrganisationsView> {
@@ -64,19 +61,18 @@ export async function loadOrganisationsData(): Promise<OrganisationsView> {
 }
 
 export async function loadFacilitiesData(
-  organisationId: string | null,
+  organisationId: string,
 ): Promise<FacilitiesView> {
   const context = await requireContext();
-  const organisations = await listOrganisations(context);
-  const selected = pickOrganisation(organisations, organisationId);
+  const selected = await findOrganisation(context, organisationId);
 
   if (selected === null) {
-    return { organisations, selected: null, canManage: false, forbidden: false, hospitals: [] };
+    return { selected: null, canManage: false, forbidden: false, hospitals: [] };
   }
 
   const canManage = canManageOrganisation(context, "hospital.manage", selected.id);
   if (!canManage) {
-    return { organisations, selected, canManage: false, forbidden: false, hospitals: [] };
+    return { selected, canManage: false, forbidden: false, hospitals: [] };
   }
 
   try {
@@ -88,7 +84,6 @@ export async function loadFacilitiesData(
       }),
     );
     return {
-      organisations,
       selected,
       canManage: true,
       forbidden: false,
@@ -99,18 +94,16 @@ export async function loadFacilitiesData(
     };
   } catch (error) {
     if (!forbidden(error)) throw error;
-    return { organisations, selected, canManage: true, forbidden: true, hospitals: [] };
+    return { selected, canManage: true, forbidden: true, hospitals: [] };
   }
 }
 
-export async function loadUsersData(organisationId: string | null): Promise<UsersView> {
+export async function loadUsersData(organisationId: string): Promise<UsersView> {
   const context = await requireContext();
-  const organisations = await listOrganisations(context);
-  const selected = pickOrganisation(organisations, organisationId);
+  const selected = await findOrganisation(context, organisationId);
 
   if (selected === null) {
     return {
-      organisations,
       selected: null,
       canManage: false,
       forbidden: false,
@@ -124,7 +117,6 @@ export async function loadUsersData(organisationId: string | null): Promise<User
   const canManage = canManageOrganisation(context, "membership.manage", selected.id);
   if (!canManage) {
     return {
-      organisations,
       selected,
       canManage: false,
       forbidden: false,
@@ -143,7 +135,6 @@ export async function loadUsersData(organisationId: string | null): Promise<User
       context.api.listHospitals(context.token, selected.id),
     ]);
     return {
-      organisations,
       selected,
       canManage: true,
       forbidden: false,
@@ -155,7 +146,6 @@ export async function loadUsersData(organisationId: string | null): Promise<User
   } catch (error) {
     if (!forbidden(error)) throw error;
     return {
-      organisations,
       selected,
       canManage: true,
       forbidden: true,
@@ -168,16 +158,14 @@ export async function loadUsersData(organisationId: string | null): Promise<User
 }
 
 export async function loadAuditData(
-  organisationId: string | null,
+  organisationId: string,
   cursor: string | undefined,
 ): Promise<AuditView> {
   const context = await requireContext();
-  const organisations = await listOrganisations(context);
-  const selected = pickOrganisation(organisations, organisationId);
+  const selected = await findOrganisation(context, organisationId);
 
   if (selected === null) {
     return {
-      organisations,
       selected: null,
       canRead: false,
       forbidden: false,
@@ -189,7 +177,6 @@ export async function loadAuditData(
   const canRead = canManageOrganisation(context, "audit.read", selected.id);
   if (!canRead) {
     return {
-      organisations,
       selected,
       canRead: false,
       forbidden: false,
@@ -201,7 +188,6 @@ export async function loadAuditData(
   try {
     const page = await context.api.listAudit(context.token, selected.id, cursor);
     return {
-      organisations,
       selected,
       canRead: true,
       forbidden: false,
@@ -211,7 +197,6 @@ export async function loadAuditData(
   } catch (error) {
     if (!forbidden(error)) throw error;
     return {
-      organisations,
       selected,
       canRead: true,
       forbidden: true,

@@ -49,33 +49,24 @@ export async function getOrganisations(): Promise<ActionResult<OrganisationsView
 }
 
 export async function getFacilities(
-  organisationId: string | null,
+  organisationId: string,
 ): Promise<ActionResult<FacilitiesView>> {
-  const parsed = schemas.uuid.nullable().safeParse(organisationId);
-  if (!parsed.success) return { ok: false, code: "VALIDATION_FAILED" };
-  return run(() => data.loadFacilitiesData(parsed.data));
+  return validated(schemas.uuid, organisationId, data.loadFacilitiesData);
 }
 
-export async function getUsers(
-  organisationId: string | null,
-): Promise<ActionResult<UsersView>> {
-  const parsed = schemas.uuid.nullable().safeParse(organisationId);
-  if (!parsed.success) return { ok: false, code: "VALIDATION_FAILED" };
-  return run(() => data.loadUsersData(parsed.data));
+export async function getUsers(organisationId: string): Promise<ActionResult<UsersView>> {
+  return validated(schemas.uuid, organisationId, data.loadUsersData);
 }
 
 export async function getAuditLog(
-  organisationId: string | null,
+  organisationId: string,
   cursor: string | undefined,
 ): Promise<ActionResult<AuditView>> {
-  const parsed = z
-    .object({
-      organisationId: schemas.uuid.nullable(),
-      cursor: z.string().max(60).optional(),
-    })
-    .safeParse({ organisationId, cursor });
-  if (!parsed.success) return { ok: false, code: "VALIDATION_FAILED" };
-  return run(() => data.loadAuditData(parsed.data.organisationId, parsed.data.cursor));
+  return validated(
+    z.object({ organisationId: schemas.uuid, cursor: z.string().max(60).optional() }),
+    { organisationId, cursor },
+    (value) => data.loadAuditData(value.organisationId, value.cursor),
+  );
 }
 
 export async function getBreakGlass(): Promise<ActionResult<BreakGlassView>> {

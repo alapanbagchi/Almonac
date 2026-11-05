@@ -19,7 +19,7 @@ export default async function NewOrganisationPage() {
 
   const first = session.memberships.length === 0;
   if (!first && !session.permissions.includes("platform.manage")) {
-    redirect("/dashboard/organizations");
+    redirect("/dashboard");
   }
 
   return (

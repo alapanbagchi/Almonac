@@ -19,7 +19,6 @@ export interface HospitalWithDomains extends Hospital {
 }
 
 export interface FacilitiesView {
-  organisations: Organisation[];
   selected: Organisation | null;
   canManage: boolean;
   forbidden: boolean;
@@ -27,7 +26,6 @@ export interface FacilitiesView {
 }
 
 export interface UsersView {
-  organisations: Organisation[];
   selected: Organisation | null;
   canManage: boolean;
   forbidden: boolean;
@@ -38,7 +36,6 @@ export interface UsersView {
 }
 
 export interface AuditView {
-  organisations: Organisation[];
   selected: Organisation | null;
   canRead: boolean;
   forbidden: boolean;

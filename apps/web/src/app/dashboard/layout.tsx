@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { DashboardSidebar } from "@/components/dashboard/dashboard-sidebar";
 import { buttonVariants } from "@/components/ui/button";
 import { defaultLanding } from "@/lib/auth/landing";
 import { getSession } from "@/lib/auth/session";
-import { toSessionHospitals, toSessionUser } from "@/lib/auth/session-view";
 
 // The dashboard must not render a shell before the session is known.
 export const instant = false;
@@ -26,17 +25,7 @@ export default async function DashboardLayout({
   const landing = defaultLanding(session);
   if (landing !== "/dashboard") redirect(landing);
 
-  const hospitals = toSessionHospitals(session);
-  const user = toSessionUser(session);
-
-  return (
-    <div className="flex min-h-svh flex-col bg-background lg:flex-row">
-      <DashboardSidebar hospitals={hospitals} user={user} />
-      <main className="flex-1 px-6 py-10 lg:px-12">
-        <div className="mx-auto w-full max-w-[760px]">{children}</div>
-      </main>
-    </div>
-  );
+  return children;
 }
 
 function DashboardUnavailable() {
@@ -53,9 +42,9 @@ function DashboardUnavailable() {
         <p className="mt-3 text-[15px] leading-relaxed text-moss-bright" role="status">
           The session service did not respond. Try again in a moment.
         </p>
-        <a href="/dashboard" className={buttonVariants({ className: "mt-8" })}>
+        <Link href="/dashboard" className={buttonVariants({ className: "mt-8" })}>
           Try again
-        </a>
+        </Link>
       </div>
     </main>
   );

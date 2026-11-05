@@ -22,7 +22,13 @@ const FAILURE_TEXT: Record<StepUpFailure, string> = {
   unavailable: "The identity service is unavailable.",
 };
 
-export function BreakGlassView({ stepUp }: { stepUp: string | undefined }) {
+export function BreakGlassView({
+  organisationId,
+  stepUp,
+}: {
+  organisationId: string;
+  stepUp: string | undefined;
+}) {
   const query = useQuery(breakGlassQuery());
   const failure = isStepUpFailure(stepUp) ? stepUp : null;
 
@@ -60,7 +66,10 @@ export function BreakGlassView({ stepUp }: { stepUp: string | undefined }) {
           You become the subject of the grant. An independent reviewer examines it after it ends.
         </p>
         {canRequest && hospitals.length > 0 ? (
-          <RequestGrantForm hospitals={hospitals} returnTo="/dashboard/break-glass" />
+          <RequestGrantForm
+            hospitals={hospitals}
+            returnTo={`/dashboard/${organisationId}/break-glass`}
+          />
         ) : (
           <p className="text-sm text-moss-bright">
             {hospitals.length === 0

@@ -10,6 +10,11 @@ export interface SessionHospital {
   logo: string;
 }
 
+export interface SessionOrganisation {
+  id: string;
+  name: string;
+}
+
 export interface SessionUser {
   name: string;
   designation: string;

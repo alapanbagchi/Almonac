@@ -8,12 +8,12 @@ export const metadata = { title: "Facilities" };
 export const instant = false;
 
 export default async function FacilitiesPage({
-  searchParams,
+  params,
 }: {
-  searchParams: Promise<{ organisation?: string }>;
+  params: Promise<{ organisationId: string }>;
 }) {
   // Blocking on the request is what produces per-request scripts with a nonce.
   await connection();
-  const params = await searchParams;
-  return <FacilitiesView organisationId={params.organisation ?? null} />;
+  const { organisationId } = await params;
+  return <FacilitiesView organisationId={organisationId} />;
 }

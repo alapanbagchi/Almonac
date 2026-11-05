@@ -10,11 +10,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { HOSPITAL_LOGO, type SessionHospital, type SessionUser } from "@/lib/auth/session-view";
+import {
+  HOSPITAL_LOGO,
+  type SessionHospital,
+  type SessionOrganisation,
+  type SessionUser,
+} from "@/lib/auth/session-view";
 
 import { DashboardNav } from "./dashboard-nav";
 import { HospitalSwitcher } from "./hospital-switcher";
 import { LogoTile } from "./logo-tile";
+import { OrganisationSwitcher } from "./organisation-switcher";
 
 function HospitalBrand({
   hospital,
@@ -44,9 +50,13 @@ function HospitalBrand({
 
 export function DashboardSidebar({
   hospitals,
+  organisations,
+  organisationId,
   user,
 }: {
   hospitals: SessionHospital[];
+  organisations: SessionOrganisation[];
+  organisationId: string;
   user: SessionUser;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -79,8 +89,11 @@ export function DashboardSidebar({
             <div className="pr-10">
               <HospitalBrand hospital={current} tileSize={44} showSlogan={true} />
             </div>
+            <div className="mt-4">
+              <OrganisationSwitcher organisations={organisations} currentId={organisationId} />
+            </div>
             {hospitals.length > 0 ? (
-              <div className="mt-4">
+              <div className="mt-2">
                 <HospitalSwitcher
                   hospitals={hospitals}
                   currentId={current.id}
@@ -89,13 +102,17 @@ export function DashboardSidebar({
               </div>
             ) : null}
             <div className="mt-6">
-              <DashboardNav onNavigate={() => setOpen(false)} />
+              <DashboardNav
+                organisationId={organisationId}
+                onNavigate={() => setOpen(false)}
+              />
             </div>
             <div className="mt-auto pt-4">
               <ProfileDropdown
                 name={user.name}
                 designation={user.designation}
                 imageSrc={user.avatar}
+                organisationId={organisationId}
                 onNavigate={() => setOpen(false)}
               />
             </div>
@@ -105,8 +122,11 @@ export function DashboardSidebar({
       </header>
       <aside className="sticky top-0 hidden h-svh w-72 shrink-0 flex-col border-r border-border bg-ink-deep p-4 lg:flex">
         <HospitalBrand hospital={current} tileSize={44} showSlogan={true} />
+        <div className="mt-4">
+          <OrganisationSwitcher organisations={organisations} currentId={organisationId} />
+        </div>
         {hospitals.length > 0 ? (
-          <div className="mt-4">
+          <div className="mt-2">
             <HospitalSwitcher
               hospitals={hospitals}
               currentId={current.id}
@@ -115,13 +135,14 @@ export function DashboardSidebar({
           </div>
         ) : null}
         <div className="mt-6">
-          <DashboardNav />
+          <DashboardNav organisationId={organisationId} />
         </div>
         <div className="mt-auto pt-4">
           <ProfileDropdown
             name={user.name}
             designation={user.designation}
             imageSrc={user.avatar}
+            organisationId={organisationId}
           />
         </div>
       </aside>

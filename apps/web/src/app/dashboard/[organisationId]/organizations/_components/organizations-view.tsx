@@ -69,19 +69,19 @@ export function OrganizationsView() {
                 <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
                   <Link
                     className="underline-offset-4 hover:underline"
-                    href={`/dashboard/facilities?organisation=${organisation.id}`}
+                    href={`/dashboard/${organisation.id}/facilities`}
                   >
                     Facilities
                   </Link>
                   <Link
                     className="underline-offset-4 hover:underline"
-                    href={`/dashboard/users?organisation=${organisation.id}`}
+                    href={`/dashboard/${organisation.id}/users`}
                   >
                     Staff and roles
                   </Link>
                   <Link
                     className="underline-offset-4 hover:underline"
-                    href={`/dashboard/audit-log?organisation=${organisation.id}`}
+                    href={`/dashboard/${organisation.id}/audit-log`}
                   >
                     Audit
                   </Link>

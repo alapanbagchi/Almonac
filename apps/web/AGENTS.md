@@ -29,7 +29,7 @@ These are standing instructions from the product owner. Apply them to every UI t
 - Prefer Spectrum UI components (registry `https://spectrumhq.in/r/<name>.json`) where one genuinely fits; install with `env npm_config_cache=/tmp/npmcache ./node_modules/.bin/shadcn add <item> --yes`.
 - All other primitives come from shadcn/ui in `src/components/ui` (Base UI based — not Radix).
 - `--dry-run` before adding; never swap Base UI primitives for Radix ones.
-- Dashboard sidebar: `src/app/dashboard/layout.tsx` wraps all sections with `DashboardSidebar` (desktop aside + mobile top-bar/Sheet); the tree itself is `DashboardNav` (Overview + Manage/System collapsible groups with normal-case headers, active pill `bg-bark-raised/25`), shared by both shells — add new sections there and as stub pages under `src/app/dashboard/<section>/page.tsx`. Both shells end with the Spectrum `ProfileDropdown` (`src/components/spectrumui/profiledropdown.tsx`) and its sign-out form. The member name, role and hospitals come from the API session passed by the dashboard layout.
+- Dashboard sidebar: `src/app/dashboard/layout.tsx` guards the session, then `src/app/dashboard/[organisationId]/layout.tsx` wraps all sections with `DashboardSidebar` (desktop aside + mobile top-bar/Sheet). `/dashboard` redirects to the first visible organisation, so every screen URL carries the selected organisation id. The tree itself is `DashboardNav` (Overview + Manage/System collapsible groups with normal-case headers, active pill `bg-bark-raised/25`), shared by both shells — add new sections there and as pages under `src/app/dashboard/[organisationId]/<section>/page.tsx`. The `OrganisationSwitcher` keeps the current section when the organisation changes; `HospitalSwitcher` only switches hospitals. Both shells end with the Spectrum `ProfileDropdown` (`src/components/spectrumui/profiledropdown.tsx`) and its sign-out form. The member name, role, hospitals and organisations come from the API session and administration read passed by the dashboard layouts.
 
 ### Forms
 - Two form patterns exist. A multi-field editor uses TanStack Form + Zod and sends every field through `ValidatedField` (`src/components/form/validated-field.tsx`): pass `form`, `name`, `label`, a zod `schema` and render the control from its `input`/`select` props — label, error message, ids and aria wiring come free.
@@ -48,7 +48,7 @@ These are standing instructions from the product owner. Apply them to every UI t
 ### Assets
 - Logo: `public/logo.svg` (abstract monogram mark, 1317×1194 viewBox; render via the `logo-mark` utility which masks it in parchment, e.g. `aspect-[1317/1194] w-[64px]`).
 - App background: flat `bg-background` (#1E201E).
-- Dashboard header shows the signed-in member's hospital memberships (`src/lib/auth/session-view.ts` maps the API session; logo `public/hospital/logo.svg`; organisation name as slogan). `HospitalSwitcher` only switches between verified memberships; adding a hospital belongs to the admin plane. `LogoTile` samples the logo at runtime: light logos get a dark tile, dark logos a light one.
+- Dashboard header shows the signed-in member's hospital memberships (`src/lib/auth/session-view.ts` maps the API session; logo `public/hospital/logo.svg`; organisation name as slogan). `OrganisationSwitcher` changes the organisation in the URL and `HospitalSwitcher` only switches between verified memberships; adding a hospital belongs to the admin plane. `LogoTile` samples the logo at runtime: light logos get a dark tile, dark logos a light one.
 
 ### Working style
 - The hard part is the layout in the reference image, not the design decisions. Match the reference and move on; don't invent alternatives or re-derive the design system.
@@ -67,7 +67,7 @@ These are standing instructions from the product owner. Apply them to every UI t
 
 **Location.** The web application lives at `apps/web/` (ADR-009 supersedes ADR-007). The workspace root is the Git repository; `apps/web` is not a separate repository. Run commands from `apps/web/`.
 
-**Installed baseline** (`package.json`): Next.js 16.4.3 (App Router), React 19.3, TypeScript 5 strict, Tailwind CSS 4 via `@tailwindcss/turbopack`, shadcn with the `base-nova` style on Base UI, TanStack Form 1.x, TanStack Query 5.x, Zod 4, animate-ui icons. `next.config.ts` enables `cacheComponents` and `partialPrefetching`. The app has a server-only Eden client for `GET /api/health`, a first-party sign-up and password sign-in surface (`/signup`, `/check-email`, `/verify-email`, `/login`), a shared create-organisation screen for onboarding and additional organisations, a server-side authentication BFF with step-up, a server-action data layer wrapped by TanStack Query for the administration, break-glass and onboarding screens, a session reader, a guarded dashboard, and a Playwright suite. `.env.example` documents `API_URL`, `AUTH_PUBLIC_ORIGIN` and `AUTH_IDP_ORIGIN`. Dashboard memberships, hospitals and identity come from the API session.
+**Installed baseline** (`package.json`): Next.js 16.4.3 (App Router), React 19.3, TypeScript 5 strict, Tailwind CSS 4 via `@tailwindcss/turbopack`, shadcn with the `base-nova` style on Base UI, TanStack Form 1.x, TanStack Query 5.x, Zod 4, animate-ui icons. `next.config.ts` enables `cacheComponents` and `partialPrefetching`. The app has a server-only Eden client for `GET /api/health`, a first-party sign-up and password sign-in surface (`/signup`, `/check-email`, `/verify-email`, `/login`), a shared create-organisation screen for onboarding and additional organisations, a server-side authentication BFF with step-up, a server-action data layer wrapped by TanStack Query for the administration, break-glass and onboarding screens, a session reader, a guarded, organisation-scoped dashboard, and a Playwright suite. `.env.example` documents `API_URL`, `AUTH_PUBLIC_ORIGIN` and `AUTH_IDP_ORIGIN`. Dashboard memberships, hospitals and identity come from the API session.
 
 ## 1. Architecture
 
@@ -91,7 +91,7 @@ src/
 ├── components/
 │   ├── ui/                  design-system primitives (shadcn/base-nova)
 │   ├── spectrumui/          second design-system registry
-│   ├── dashboard/           shell, navigation, hospital switcher
+│   ├── dashboard/           shell, navigation, organisation and hospital switchers
 │   └── form/                form primitives (ValidatedField)
 ├── lib/                     framework-agnostic helpers, API client
 └── hooks/                   reusable hooks only

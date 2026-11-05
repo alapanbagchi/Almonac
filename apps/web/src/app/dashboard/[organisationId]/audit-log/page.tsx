@@ -8,17 +8,15 @@ export const metadata = { title: "Audit Log" };
 export const instant = false;
 
 export default async function AuditLogPage({
+  params,
   searchParams,
 }: {
-  searchParams: Promise<{ organisation?: string; before?: string }>;
+  params: Promise<{ organisationId: string }>;
+  searchParams: Promise<{ before?: string }>;
 }) {
   // Blocking on the request is what produces per-request scripts with a nonce.
   await connection();
-  const params = await searchParams;
-  return (
-    <AuditLogView
-      organisationId={params.organisation ?? null}
-      cursor={params.before}
-    />
-  );
+  const { organisationId } = await params;
+  const { before } = await searchParams;
+  return <AuditLogView organisationId={organisationId} cursor={before} />;
 }

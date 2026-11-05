@@ -8,12 +8,15 @@ export const metadata = { title: "Break Glass" };
 export const instant = false;
 
 export default async function BreakGlassPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ organisationId: string }>;
   searchParams: Promise<{ stepUp?: string }>;
 }) {
   // Blocking on the request is what produces per-request scripts with a nonce.
   await connection();
-  const params = await searchParams;
-  return <BreakGlassView stepUp={params.stepUp} />;
+  const { organisationId } = await params;
+  const { stepUp } = await searchParams;
+  return <BreakGlassView organisationId={organisationId} stepUp={stepUp} />;
 }

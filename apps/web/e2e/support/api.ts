@@ -1,3 +1,5 @@
+import { ORG_ID } from "./ids";
+
 /**
  * Test double for the authentication and administration APIs. It lets the
  * browser suite exercise the BFF, pages and cookies without a live database or
@@ -22,7 +24,6 @@ let onboarded = false;
 /** Login attempts in flight, keyed by state, so parallel tests do not collide. */
 const attempts = new Map<string, Attempt>();
 
-const ORG_ID = "00000000-0000-4000-8000-000000000003";
 const HOSPITAL_ID = "00000000-0000-4000-8000-000000000004";
 const MEMBERSHIP_ID = "00000000-0000-4000-8000-000000000002";
 const ROLE_ID = "00000000-0000-4000-8000-000000000005";

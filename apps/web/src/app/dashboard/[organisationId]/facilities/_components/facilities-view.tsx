@@ -5,13 +5,12 @@ import { useQuery } from "@tanstack/react-query";
 import { CreateHospitalForm } from "@/components/admin/create-hospital-form";
 import { DomainManager } from "@/components/admin/domain-manager";
 import { AdminEmpty, AdminPageHeader } from "@/components/admin/page-shell";
-import { OrganisationPicker } from "@/components/admin/organisation-picker";
 import { AdminError, AdminLoading } from "@/components/admin/query-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { facilitiesQuery } from "@/lib/admin/queries";
 import { queryErrorMessage } from "@/lib/admin/result";
 
-export function FacilitiesView({ organisationId }: { organisationId: string | null }) {
+export function FacilitiesView({ organisationId }: { organisationId: string }) {
   const query = useQuery(facilitiesQuery(organisationId));
 
   if (query.isPending) return <AdminLoading />;
@@ -24,7 +23,7 @@ export function FacilitiesView({ organisationId }: { organisationId: string | nu
     );
   }
 
-  const { organisations, selected, canManage, forbidden, hospitals } = query.data;
+  const { selected, canManage, forbidden, hospitals } = query.data;
 
   return (
     <div>
@@ -32,12 +31,6 @@ export function FacilitiesView({ organisationId }: { organisationId: string | nu
         title="Facilities"
         description="Hospitals and their verified domains. A hospital must have a verified primary domain before it can become active."
       />
-      <OrganisationPicker
-        organisations={organisations}
-        selectedId={selected?.id ?? null}
-        basePath="/dashboard/facilities"
-      />
-
       {selected === null ? (
         <AdminEmpty>No organisation is visible to your account.</AdminEmpty>
       ) : forbidden || !canManage ? (

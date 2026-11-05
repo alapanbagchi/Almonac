@@ -25,7 +25,7 @@ type NavIcon = React.ComponentType<{
 }>;
 
 interface NavItem {
-  href: string;
+  path: string;
   label: string;
   icon: NavIcon;
 }
@@ -35,35 +35,39 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const TOP_LEVEL: NavItem[] = [
-  { href: "/dashboard", label: "Overview", icon: Home03 },
-];
+const TOP_LEVEL: NavItem[] = [{ path: "", label: "Overview", icon: Home03 }];
 
 const GROUPS: NavGroup[] = [
   {
     label: "Manage",
     items: [
-      { href: "/dashboard/organizations", label: "Organizations", icon: Globe02 },
-      { href: "/dashboard/facilities", label: "Facilities", icon: Location01 },
-      { href: "/dashboard/users", label: "Users & Roles", icon: UserRound },
+      { path: "/organizations", label: "Organizations", icon: Globe02 },
+      { path: "/facilities", label: "Facilities", icon: Location01 },
+      { path: "/users", label: "Users & Roles", icon: UserRound },
     ],
   },
   {
     label: "System",
     items: [
-      { href: "/dashboard/audit-log", label: "Audit Log", icon: Clock01 },
-      { href: "/dashboard/break-glass", label: "Break Glass", icon: Key01 },
-      { href: "/dashboard/settings", label: "Settings", icon: Settings02 },
+      { path: "/audit-log", label: "Audit Log", icon: Clock01 },
+      { path: "/break-glass", label: "Break Glass", icon: Key01 },
+      { path: "/settings", label: "Settings", icon: Settings02 },
     ],
   },
 ];
 
+function navHref(organisationId: string, path: string): string {
+  return `/dashboard/${organisationId}${path}`;
+}
+
 function NavLink({
   item,
+  href,
   active,
   onNavigate,
 }: {
   item: NavItem;
+  href: string;
   active: boolean;
   onNavigate?: () => void;
 }) {
@@ -71,7 +75,7 @@ function NavLink({
   const Icon = item.icon;
   return (
     <Link
-      href={item.href}
+      href={href}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       onMouseEnter={() => setHovered(true)}
@@ -90,14 +94,18 @@ function NavLink({
 
 function NavGroupSection({
   group,
+  organisationId,
   pathname,
   onNavigate,
 }: {
   group: NavGroup;
+  organisationId: string;
   pathname: string;
   onNavigate?: () => void;
 }) {
-  const containsActive = group.items.some((item) => item.href === pathname);
+  const containsActive = group.items.some(
+    (item) => navHref(organisationId, item.path) === pathname,
+  );
   const [open, setOpen] = React.useState(true);
   const [lastPathname, setLastPathname] = React.useState(pathname);
   if (pathname !== lastPathname) {
@@ -113,35 +121,50 @@ function NavGroupSection({
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-0.5 space-y-0.5">
-        {group.items.map((item) => (
-          <NavLink
-            key={item.href}
-            item={item}
-            active={item.href === pathname}
-            onNavigate={onNavigate}
-          />
-        ))}
+        {group.items.map((item) => {
+          const href = navHref(organisationId, item.path);
+          return (
+            <NavLink
+              key={href}
+              item={item}
+              href={href}
+              active={href === pathname}
+              onNavigate={onNavigate}
+            />
+          );
+        })}
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
+export function DashboardNav({
+  organisationId,
+  onNavigate,
+}: {
+  organisationId: string;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   return (
     <nav aria-label="Dashboard" className="space-y-0.5">
-      {TOP_LEVEL.map((item) => (
-        <NavLink
-          key={item.href}
-          item={item}
-          active={item.href === pathname}
-          onNavigate={onNavigate}
-        />
-      ))}
+      {TOP_LEVEL.map((item) => {
+        const href = navHref(organisationId, item.path);
+        return (
+          <NavLink
+            key={href}
+            item={item}
+            href={href}
+            active={href === pathname}
+            onNavigate={onNavigate}
+          />
+        );
+      })}
       {GROUPS.map((group) => (
         <div key={group.label} className="pt-2">
           <NavGroupSection
             group={group}
+            organisationId={organisationId}
             pathname={pathname}
             onNavigate={onNavigate}
           />

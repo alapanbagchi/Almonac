@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { ORG_ID } from "./support/ids";
 import { signIn } from "./support/sign-in";
 
 const STATE = "B".repeat(43);
@@ -41,14 +42,16 @@ test("sends a signed-in member away from the auth screens", async ({ page }) => 
 
   // A return target that points back at sign-in must not loop.
   await page.goto("/login?returnTo=%2Flogin");
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard\/[0-9a-f-]+$/);
 
   // A real deep link is kept.
-  await page.goto("/login?returnTo=%2Fdashboard%2Forganizations");
-  await expect(page).toHaveURL(/\/dashboard\/organizations$/);
+  await page.goto(
+    `/login?returnTo=${encodeURIComponent(`/dashboard/${ORG_ID}/organizations`)}`,
+  );
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${ORG_ID}/organizations$`));
 
   await page.goto("/signup");
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard\/[0-9a-f-]+$/);
 });
 
 test("renders sign-in when the session lookup fails", async ({ page, context }) => {
