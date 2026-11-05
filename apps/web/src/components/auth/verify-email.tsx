@@ -80,7 +80,7 @@ export function VerifyEmail() {
         </p>
       ) : state.status === "verified" ? (
         <Link
-          href="/login?verified=1&returnTo=/onboarding/organisation"
+          href="/login?verified=1&returnTo=/organizations/new"
           className={buttonVariants({
             size: "lg",
             className: "group h-[52px] w-full rounded-xl text-[15px] font-semibold",

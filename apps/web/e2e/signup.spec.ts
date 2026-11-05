@@ -23,7 +23,7 @@ test("verifies the email, signs in and creates the first organisation", async ({
   await page.getByLabel("Password", { exact: true }).fill("LocalPassword1!");
   await page.getByRole("button", { name: "Sign in" }).click();
 
-  await expect(page).toHaveURL(/\/onboarding\/organisation$/);
+  await expect(page).toHaveURL(/\/organizations\/new$/);
   await expect(
     page.getByRole("button", { name: "Create organisation" }),
   ).toBeEnabled();

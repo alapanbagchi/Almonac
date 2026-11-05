@@ -345,7 +345,7 @@ Bun.serve({
       attempts.set(state, {
         returnTo,
         stepUp: false,
-        fresh: returnTo === "/onboarding/organisation",
+        fresh: returnTo === "/organizations/new",
       });
       return json(200, {
         callbackUrl: `http://localhost:3100/api/auth/callback?code=test-code&state=${state}`,

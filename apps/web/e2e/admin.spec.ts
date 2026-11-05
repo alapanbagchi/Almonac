@@ -11,7 +11,8 @@ test("shows organisations, staff and the audit log", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Almonac" })).toBeVisible();
   await expect(page.getByText(/identity provisioned/)).toBeVisible();
 
-  await page.getByRole("link", { name: "Staff and roles" }).click();
+  // The create test adds North Clinic in parallel; target the first organisation card.
+  await page.getByRole("link", { name: "Staff and roles" }).first().click();
   await expect(page).toHaveURL(/\/dashboard\/users\?organisation=/);
   const staff = page.getByRole("table");
   await expect(staff.getByText("Dev Doctor")).toBeVisible();
@@ -26,8 +27,13 @@ test("shows organisations, staff and the audit log", async ({ page }) => {
 test("creates an organisation through a server action", async ({ page }) => {
   await signIn(page);
   await page.goto("/dashboard/organizations");
-  await page.getByLabel("Name").fill("North Clinic");
-  await page.getByLabel("Slug").fill("north-clinic");
-  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByRole("link", { name: "Create organisation" }).click();
+  await expect(page).toHaveURL(/\/organizations\/new$/);
+
+  await page.getByLabel("Organisation name").fill("North Clinic");
+  await page.getByLabel("Organisation address").fill("north-clinic");
+  await page.getByRole("button", { name: "Create organisation" }).click();
+
+  await expect(page).toHaveURL(/\/dashboard\/organizations$/);
   await expect(page.getByText("North Clinic")).toBeVisible();
 });

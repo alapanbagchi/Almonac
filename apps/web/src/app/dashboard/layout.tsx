@@ -25,7 +25,7 @@ export default async function DashboardLayout({
     session.memberships.length === 0 &&
     !session.permissions.includes("platform.manage")
   ) {
-    redirect("/onboarding/organisation");
+    redirect("/organizations/new");
   }
 
   const hospitals = toSessionHospitals(session);

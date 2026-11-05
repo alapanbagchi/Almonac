@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
-import { CreateOrganisationForm } from "@/components/admin/create-organisation-form";
 import { AdminEmpty, AdminPageHeader } from "@/components/admin/page-shell";
 import { AdminError, AdminLoading } from "@/components/admin/query-state";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { buttonVariants } from "@/components/ui/button";
 import { organisationsQuery } from "@/lib/admin/queries";
 import { queryErrorMessage } from "@/lib/admin/result";
 
@@ -30,17 +30,17 @@ export function OrganizationsView() {
       <AdminPageHeader
         title="Organizations"
         description="Organisations own hospitals. Membership, not organisation ownership, grants access."
+        action={
+          canCreate ? (
+            <Link
+              href="/organizations/new"
+              className={buttonVariants({ variant: "outline", size: "lg" })}
+            >
+              Create organisation
+            </Link>
+          ) : undefined
+        }
       />
-
-      {canCreate ? (
-        <section className="mt-8 rounded-xl border border-border bg-card p-5">
-          <h2 className="text-sm font-semibold text-foreground">New organisation</h2>
-          <p className="mt-1 mb-4 text-[13px] text-moss-bright">
-            The identity provider is provisioned before the organisation becomes active.
-          </p>
-          <CreateOrganisationForm />
-        </section>
-      ) : null}
 
       <section className="mt-8">
         {organisations.length === 0 ? (
