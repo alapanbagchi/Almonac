@@ -153,7 +153,7 @@ export function ValidatedField({
             <Field>
               <FieldLabel
                 htmlFor={inputId}
-                className={invalid ? "text-sm font-semibold text-destructive transition-colors" : "text-sm font-semibold text-foreground transition-colors"}
+                className={invalid ? "text-sm font-medium text-destructive transition-colors" : "text-sm font-medium text-foreground transition-colors"}
               >
                 {label}
               </FieldLabel>

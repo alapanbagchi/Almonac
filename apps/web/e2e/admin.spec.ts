@@ -31,7 +31,6 @@ test("creates an organisation through a server action", async ({ page }) => {
   await expect(page).toHaveURL(/\/organizations\/new$/);
 
   await page.getByLabel("Organisation name").fill("North Clinic");
-  await page.getByLabel("Organisation address").fill("north-clinic");
   await page.getByRole("button", { name: "Create organisation" }).click();
 
   await expect(page).toHaveURL(/\/dashboard\/organizations$/);
