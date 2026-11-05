@@ -25,6 +25,18 @@ test("shows organisations, staff and the audit log", async ({ page }) => {
   await expect(page.getByText("test-request")).toBeVisible();
 });
 
+test("grants the superadmin role from the platform screen", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/dashboard/${ORG_ID}/superadmins`);
+
+  await expect(page.getByRole("heading", { name: "Superadmins", level: 1 })).toBeVisible();
+  await page.getByLabel("Account email").fill("new-operator@example.test");
+  await page.getByLabel("Reason").fill("Covers the operator rota.");
+  await page.getByRole("button", { name: "Grant superadmin" }).click();
+
+  await expect(page.getByText("new-operator@example.test")).toBeVisible();
+});
+
 test("creates an organisation through a server action", async ({ page }) => {
   await signIn(page);
   await page.goto(`/dashboard/${ORG_ID}/organizations`);

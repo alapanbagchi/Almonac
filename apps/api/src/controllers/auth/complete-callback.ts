@@ -14,6 +14,7 @@ import {
 } from '../../repositories/app-user-repository'
 import { createLoginAttemptRepository, type LoginAttempt } from '../../repositories/login-attempt-repository'
 import { createSessionRepository } from '../../repositories/session-repository'
+import { createSuperadminRepository } from '../../repositories/superadmin-repository'
 import {
   clockOf,
   metricsOf,
@@ -234,6 +235,27 @@ async function completeLogin(
 
     if (user.status !== 'active') {
       throw new LoginRejectedError('user_inactive', user.id)
+    }
+
+    // The first account on a new installation runs the platform.
+    if (await createSuperadminRepository(db).bootstrap(user.id)) {
+      await dependencies.audit.write(
+        {
+          actorUserId: null,
+          actorType: 'system',
+          sessionId: null,
+          organisationId: null,
+          hospitalId: null,
+          eventType: 'platform.superadmin',
+          outcome: 'success',
+          targetType: 'user',
+          targetId: user.id,
+          reason: 'First account on a new installation.',
+          reasonCode: 'platform.superadmin',
+          metadata: { action: 'bootstrapped', user_id: user.id },
+        },
+        db,
+      )
     }
 
     for (const invitation of await pendingInvitations(db, user, input.now)) {

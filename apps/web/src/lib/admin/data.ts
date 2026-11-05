@@ -9,7 +9,7 @@ import type {
   OrganisationsView,
   UsersView,
 } from "./views";
-import type { Domain, Hospital, Invitation, Organisation } from "./model";
+import type { Domain, Hospital, Invitation, Organisation, Superadmin } from "./model";
 import {
   canManageOrganisation,
   getAdminContext,
@@ -231,6 +231,24 @@ export async function loadBreakGlassData(): Promise<BreakGlassView> {
       hasPermission(context, "break_glass.approve") ||
       hasPermission(context, "platform.manage"),
   };
+}
+
+export async function loadSuperadminsData(): Promise<Superadmin[]> {
+  const context = await requireContext();
+  return (await context.api.listSuperadmins(context.token)).items;
+}
+
+export async function grantSuperadminData(input: {
+  email: string;
+  reason: string;
+}): Promise<void> {
+  const context = await requireContext();
+  await context.api.grantSuperadmin(context.token, input);
+}
+
+export async function revokeSuperadminData(userId: string, reason: string): Promise<void> {
+  const context = await requireContext();
+  await context.api.revokeSuperadmin(context.token, userId, reason);
 }
 
 export async function createOrganisationData(input: {

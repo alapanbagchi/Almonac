@@ -98,6 +98,13 @@ export const auditEntrySchema = z.object({
   metadata: eventMetadata,
 });
 
+export const superadminSchema = z.object({
+  userId: id,
+  email: z.email().max(320),
+  displayName: z.string().min(1).max(200),
+  grantedAt: timestamp,
+});
+
 export const createdDomainSchema = z.object({
   domain: domainSchema,
   token: z.string().min(1).max(128),
@@ -115,6 +122,7 @@ export type Membership = z.infer<typeof membershipSchema>;
 export type Role = z.infer<typeof roleSchema>;
 export type Invitation = z.infer<typeof invitationSchema>;
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+export type Superadmin = z.infer<typeof superadminSchema>;
 
 export const organisationPageSchema = pageSchema(organisationSchema);
 export const hospitalPageSchema = pageSchema(hospitalSchema);
@@ -122,6 +130,7 @@ export const domainPageSchema = pageSchema(domainSchema);
 export const membershipPageSchema = pageSchema(membershipSchema);
 export const rolePageSchema = pageSchema(roleSchema);
 export const invitationPageSchema = pageSchema(invitationSchema);
+export const superadminPageSchema = pageSchema(superadminSchema);
 
 export type OrganisationPage = Page<Organisation>;
 export type HospitalPage = Page<Hospital>;
@@ -129,3 +138,4 @@ export type DomainPage = Page<Domain>;
 export type MembershipPage = Page<Membership>;
 export type RolePage = Page<Role>;
 export type InvitationPage = Page<Invitation>;
+export type SuperadminPage = Page<Superadmin>;

@@ -15,6 +15,7 @@ import { onboardingRouter } from './routes/onboarding.router'
 import { organisationsRouter } from './routes/organisations.router'
 import { rolesRouter } from './routes/roles.router'
 import { selfServiceRouter } from './routes/self-service.router'
+import { superadminsRouter } from './routes/superadmins.router'
 import { errors } from './plugins/errors'
 import { docs } from './plugins/openapi'
 import { security } from './plugins/security'
@@ -77,6 +78,7 @@ function adminRouters(dependencies: AdminDependencies) {
     .use(membershipsRouter(dependencies))
     .use(rolesRouter(dependencies))
     .use(auditRouter(dependencies))
+    .use(superadminsRouter(dependencies))
 }
 
 export type App = ReturnType<typeof createApp>

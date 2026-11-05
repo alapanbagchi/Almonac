@@ -46,4 +46,6 @@ export const reviewGrantInput = z.object({
   notes: z.string().trim().max(1000).nullable(),
 });
 
+export const superadminGrantInput = z.object({ email: z.email().max(320), reason });
+
 export const onboardingInput = z.object({ name, slug });

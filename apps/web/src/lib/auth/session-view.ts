@@ -27,7 +27,7 @@ const ROLE_LABELS: Record<string, string> = {
   clinician: "Clinician",
   hospital_admin: "Hospital Administrator",
   org_admin: "Organisation Administrator",
-  platform_admin: "Platform Administrator",
+  superadmin: "Superadmin",
 };
 
 export function toSessionUser(session: AuthSession): SessionUser {

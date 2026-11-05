@@ -30,6 +30,15 @@ const ROLE_ID = "00000000-0000-4000-8000-000000000005";
 
 const grants: Record<string, unknown>[] = [];
 
+const superadmins: { userId: string; email: string; displayName: string; grantedAt: string }[] = [
+  {
+    userId: "00000000-0000-4000-8000-000000000001",
+    email: "doctor@example.test",
+    displayName: "Dev Doctor",
+    grantedAt: "2026-01-01T00:00:00.000Z",
+  },
+];
+
 const SESSION = {
   user: { id: "00000000-0000-4000-8000-000000000001", email: "doctor@example.test", displayName: "Dev Doctor" },
   memberships: [
@@ -244,6 +253,28 @@ Bun.serve({
       if (path === `hospitals/${HOSPITAL_ID}/domains`) return page([]);
       if (path === "invitations/accept" && request.method === "POST") {
         return json(200, invitation);
+      }
+      if (path === "superadmins" && request.method === "GET") {
+        return page(superadmins);
+      }
+      if (path === "superadmins" && request.method === "POST") {
+        const body: unknown = await request.json();
+        const email =
+          typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
+            ? body.email
+            : "";
+        if (!superadmins.some((item) => item.email === email)) {
+          superadmins.push({
+            userId: "00000000-0000-4000-8000-000000000098",
+            email,
+            displayName: "New Operator",
+            grantedAt: new Date().toISOString(),
+          });
+        }
+        return json(200, { ok: true });
+      }
+      if (/^superadmins\/[0-9a-f-]{36}\/revoke$/.test(path)) {
+        return json(200, { ok: true });
       }
       return failure(404, "NOT_FOUND");
     }

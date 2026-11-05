@@ -24,13 +24,13 @@ export function DashboardSidebar({
   hospitals,
   organisations,
   organisationId,
-  canCreateOrganisation,
+  canManagePlatform,
   user,
 }: {
   hospitals: SessionHospital[];
   organisations: SessionOrganisation[];
   organisationId: string;
-  canCreateOrganisation: boolean;
+  canManagePlatform: boolean;
   user: SessionUser;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -59,7 +59,7 @@ export function DashboardSidebar({
               <OrganisationSwitcher
                 organisations={organisations}
                 currentId={organisationId}
-                canCreate={canCreateOrganisation}
+                canCreate={canManagePlatform}
                 size={40}
               />
             </div>
@@ -75,6 +75,7 @@ export function DashboardSidebar({
             <div className="mt-6">
               <DashboardNav
                 organisationId={organisationId}
+                canManagePlatform={canManagePlatform}
                 onNavigate={() => setOpen(false)}
               />
             </div>
@@ -93,7 +94,7 @@ export function DashboardSidebar({
           <OrganisationSwitcher
             organisations={organisations}
             currentId={organisationId}
-            canCreate={canCreateOrganisation}
+            canCreate={canManagePlatform}
             size={32}
           />
         </div>
@@ -102,7 +103,7 @@ export function DashboardSidebar({
         <OrganisationSwitcher
           organisations={organisations}
           currentId={organisationId}
-          canCreate={canCreateOrganisation}
+          canCreate={canManagePlatform}
           size={44}
         />
         {hospitals.length > 0 ? (
@@ -115,7 +116,10 @@ export function DashboardSidebar({
           </div>
         ) : null}
         <div className="mt-6">
-          <DashboardNav organisationId={organisationId} />
+          <DashboardNav
+            organisationId={organisationId}
+            canManagePlatform={canManagePlatform}
+          />
         </div>
         <div className="mt-auto pt-4">
           <ProfileDropdown

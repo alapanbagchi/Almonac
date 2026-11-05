@@ -21,7 +21,7 @@ import type {
   GrantRequest,
   ReviewRequest,
 } from "@/lib/break-glass/model";
-import type { Domain, Hospital, Invitation, Organisation } from "./model";
+import type { Domain, Hospital, Invitation, Organisation, Superadmin } from "./model";
 
 async function run<T>(work: () => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -67,6 +67,27 @@ export async function getAuditLog(
     { organisationId, cursor },
     (value) => data.loadAuditData(value.organisationId, value.cursor),
   );
+}
+
+export async function getSuperadmins(): Promise<ActionResult<Superadmin[]>> {
+  return run(data.loadSuperadminsData);
+}
+
+export async function grantSuperadmin(input: {
+  email: string;
+  reason: string;
+}): Promise<ActionResult<void>> {
+  return validated(schemas.superadminGrantInput, input, data.grantSuperadminData);
+}
+
+export async function revokeSuperadmin(input: {
+  userId: string;
+  reason: string;
+}): Promise<ActionResult<void>> {
+  const id = schemas.uuid.safeParse(input.userId);
+  const why = schemas.reason.safeParse(input.reason);
+  if (!id.success || !why.success) return { ok: false, code: "VALIDATION_FAILED" };
+  return run(() => data.revokeSuperadminData(id.data, why.data));
 }
 
 export async function getBreakGlass(): Promise<ActionResult<BreakGlassView>> {

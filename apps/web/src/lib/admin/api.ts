@@ -17,6 +17,7 @@ import {
   organisationPageSchema,
   organisationSchema,
   rolePageSchema,
+  superadminPageSchema,
   type AuditEntry,
   type Domain,
   type DomainPage,
@@ -28,6 +29,7 @@ import {
   type Organisation,
   type OrganisationPage,
   type RolePage,
+  type SuperadminPage,
 } from "./model";
 
 const errorEnvelope = z.object({
@@ -234,6 +236,14 @@ export function createAdminApi({
       call(token, "POST", "/invitations/accept", invitationSchema, {
         token: invitationToken,
       }),
+    listSuperadmins: (token: string): Promise<SuperadminPage> =>
+      allPages((query) => call(token, "GET", `/superadmins${query}`, superadminPageSchema)),
+    grantSuperadmin: (token: string, input: { email: string; reason: string }): Promise<void> =>
+      call(token, "POST", "/superadmins", okSchema, input).then(() => undefined),
+    revokeSuperadmin: (token: string, userId: string, reason: string): Promise<void> =>
+      call(token, "POST", `/superadmins/${userId}/revoke`, okSchema, { reason }).then(
+        () => undefined,
+      ),
     listAudit: (
       token: string,
       organisationId: string,
