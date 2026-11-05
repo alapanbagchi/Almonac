@@ -30,8 +30,15 @@ const ROLE_ID = "00000000-0000-4000-8000-000000000005";
 
 const grants: Record<string, unknown>[] = [];
 
-const superadmins: { userId: string; email: string; displayName: string; grantedAt: string }[] = [
+const superadmins: {
+  membershipId: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  grantedAt: string;
+}[] = [
   {
+    membershipId: MEMBERSHIP_ID,
     userId: "00000000-0000-4000-8000-000000000001",
     email: "doctor@example.test",
     displayName: "Dev Doctor",
@@ -52,10 +59,20 @@ const SESSION = {
       endsAt: null,
       roles: ["clinician"],
     },
+    {
+      // Organisation-wide authority for the admin screens; the hospital membership keeps clinical scope.
+      id: "00000000-0000-4000-8000-000000000005",
+      organisationId: ORG_ID,
+      organisationName: "Almonac",
+      hospitalId: null,
+      hospitalName: null,
+      startsAt: "2026-01-01T00:00:00.000Z",
+      endsAt: null,
+      roles: ["org_admin"],
+    },
   ],
   permissions: [
     "clinical.read",
-    "platform.manage",
     "organisation.manage",
     "hospital.manage",
     "membership.manage",
@@ -72,6 +89,7 @@ const FRESH_SESSION = {
 
 const HOSPITAL_ADMIN_SESSION = {
   ...SESSION,
+  memberships: SESSION.memberships.filter((membership) => membership.hospitalId !== null),
   permissions: ["clinical.read", "membership.manage"],
 };
 
@@ -254,10 +272,10 @@ Bun.serve({
       if (path === "invitations/accept" && request.method === "POST") {
         return json(200, invitation);
       }
-      if (path === "superadmins" && request.method === "GET") {
+      if (path === `organisations/${ORG_ID}/superadmins` && request.method === "GET") {
         return page(superadmins);
       }
-      if (path === "superadmins" && request.method === "POST") {
+      if (path === `organisations/${ORG_ID}/superadmins` && request.method === "POST") {
         const body: unknown = await request.json();
         const email =
           typeof body === "object" && body !== null && "email" in body && typeof body.email === "string"
@@ -265,6 +283,7 @@ Bun.serve({
             : "";
         if (!superadmins.some((item) => item.email === email)) {
           superadmins.push({
+            membershipId: "00000000-0000-4000-8000-000000000097",
             userId: "00000000-0000-4000-8000-000000000098",
             email,
             displayName: "New Operator",
@@ -273,7 +292,7 @@ Bun.serve({
         }
         return json(200, { ok: true });
       }
-      if (/^superadmins\/[0-9a-f-]{36}\/revoke$/.test(path)) {
+      if (/^organisations\/[0-9a-f-]{36}\/superadmins\/[0-9a-f-]{36}\/revoke$/.test(path)) {
         return json(200, { ok: true });
       }
       return failure(404, "NOT_FOUND");

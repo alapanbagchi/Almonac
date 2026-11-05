@@ -16,8 +16,8 @@ import { useAdminMutation } from "@/lib/admin/mutations";
 import { superadminsQuery } from "@/lib/admin/queries";
 import { actionErrorMessage, queryErrorMessage } from "@/lib/admin/result";
 
-export function SuperadminsView() {
-  const query = useQuery(superadminsQuery());
+export function SuperadminsView({ organisationId }: { organisationId: string }) {
+  const query = useQuery(superadminsQuery(organisationId));
 
   if (query.isPending) return <AdminLoading />;
   if (query.isError) {
@@ -33,12 +33,12 @@ export function SuperadminsView() {
     <div>
       <AdminPageHeader
         title="Superadmins"
-        description="Superadmins can create organisations and manage this list. Every change is audited."
+        description="Superadmins own this organisation and manage this list. Every change is audited."
       />
       <div className="mt-8 space-y-8">
         <section className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-4 text-sm font-semibold text-foreground">Grant access</h2>
-          <GrantForm />
+          <GrantForm organisationId={organisationId} />
         </section>
 
         <section>
@@ -59,7 +59,7 @@ export function SuperadminsView() {
                 </thead>
                 <tbody>
                   {query.data.map((superadmin) => (
-                    <tr key={superadmin.userId} className="border-t border-border/70">
+                    <tr key={superadmin.membershipId} className="border-t border-border/70">
                       <td className="px-4 py-3">
                         <p className="text-foreground">{superadmin.displayName}</p>
                         <p className="text-xs text-moss-bright">{superadmin.email}</p>
@@ -68,7 +68,10 @@ export function SuperadminsView() {
                         {new Date(superadmin.grantedAt).toLocaleDateString()}
                       </td>
                       <td className="px-4 py-3">
-                        <RemoveAction userId={superadmin.userId} />
+                        <RemoveAction
+                          organisationId={organisationId}
+                          membershipId={superadmin.membershipId}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -82,7 +85,7 @@ export function SuperadminsView() {
   );
 }
 
-function GrantForm() {
+function GrantForm({ organisationId }: { organisationId: string }) {
   const { ref, shake } = useShake<HTMLFormElement>();
   const [error, setError] = React.useState<string | null>(null);
   const grant = useAdminMutation(grantSuperadmin);
@@ -94,6 +97,7 @@ function GrantForm() {
     setError(null);
     grant.mutate(
       {
+        organisationId,
         email: String(form.get("email") ?? "").trim(),
         reason: String(form.get("reason") ?? "").trim(),
       },
@@ -140,7 +144,13 @@ function GrantForm() {
   );
 }
 
-function RemoveAction({ userId }: { userId: string }) {
+function RemoveAction({
+  organisationId,
+  membershipId,
+}: {
+  organisationId: string;
+  membershipId: string;
+}) {
   const { ref, shake } = useShake<HTMLDivElement>();
   const [open, setOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
@@ -150,7 +160,7 @@ function RemoveAction({ userId }: { userId: string }) {
   function submit() {
     setError(null);
     revoke.mutate(
-      { userId, reason: reason.trim() },
+      { organisationId, membershipId, reason: reason.trim() },
       {
         onSuccess: () => {
           setOpen(false);

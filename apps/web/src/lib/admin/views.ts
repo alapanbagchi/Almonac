@@ -11,7 +11,6 @@ import type { BreakGlassGrant } from "@/lib/break-glass/model";
 
 export interface OrganisationsView {
   organisations: Organisation[];
-  canCreate: boolean;
 }
 
 export interface HospitalWithDomains extends Hospital {

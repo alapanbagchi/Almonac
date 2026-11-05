@@ -25,7 +25,7 @@ test("shows organisations, staff and the audit log", async ({ page }) => {
   await expect(page.getByText("test-request")).toBeVisible();
 });
 
-test("grants the superadmin role from the platform screen", async ({ page }) => {
+test("grants the superadmin role from the organisation screen", async ({ page }) => {
   await signIn(page);
   await page.goto(`/dashboard/${ORG_ID}/superadmins`);
 

@@ -19,6 +19,7 @@ const TOKEN = 'v'.repeat(43)
 const ORGANISATION_ID = '11111111-1111-4111-8111-111111111111'
 const USER_ID = 'user-1'
 const ROLE_ID = '99999999-9999-4999-8999-999999999999'
+const MEMBERSHIP_ID = '22222222-2222-4222-8222-222222222222'
 
 const user: AppUser = {
   id: USER_ID,
@@ -137,6 +138,9 @@ function provisioningDatabase(
       }
       if (statement.includes('instantiate_role_template')) return [{ role_id: ROLE_ID }]
       if (statement.includes('update control.organisation')) return [activeRow]
+      if (statement.includes('from control.membership') && statement.includes('user_id = $1')) return []
+      if (statement.includes('insert into control.membership')) return [{ id: MEMBERSHIP_ID }]
+      if (statement.includes('insert into control.membership_role')) return []
       throw new Error(`unexpected SQL: ${statement}`)
     }),
   )
@@ -286,10 +290,24 @@ describe('POST /v1/admin/organisations', () => {
     const templates = database.parameters
       .filter((_, index) => database.statements[index]?.includes('instantiate_role_template'))
       .map((values) => values[1])
-    expect(templates).toEqual(['org_admin', 'hospital_admin', 'clinician', 'auditor'])
+    expect(templates).toEqual([
+      'superadmin',
+      'org_admin',
+      'hospital_admin',
+      'clinician',
+      'auditor',
+    ])
 
-    expect(audit.events).toHaveLength(1)
+    // The creator's membership is granted in the same transaction.
+    expect(audit.events).toHaveLength(2)
     expect(audit.events[0]).toMatchObject({
+      eventType: 'organisation.superadmin',
+      targetType: 'membership',
+      targetId: MEMBERSHIP_ID,
+      reasonCode: 'organisation.superadmin',
+      metadata: { action: 'granted', membership_id: MEMBERSHIP_ID, role_id: ROLE_ID },
+    })
+    expect(audit.events[1]).toMatchObject({
       actorUserId: USER_ID,
       actorType: 'user',
       organisationId: ORGANISATION_ID,
@@ -302,21 +320,32 @@ describe('POST /v1/admin/organisations', () => {
     })
   })
 
-  test('refuses a caller who is not a platform administrator before any write', async () => {
+  test('refuses an address reserved by the platform', async () => {
     const database = provisioningDatabase()
-    const { dependencies, pool, audit } = setup(database, {
-      isPlatformAdmin: async () => false,
-    })
+    const { dependencies, pool } = setup(database)
 
     const response = await app(dependencies, unusedIdentity()).handle(
+      post({ name: 'Login', slug: 'login' }),
+    )
+
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({ error: { code: 'RULE_VIOLATION' } })
+    expect(pool.connections()).toBe(0)
+  })
+
+  test('does not require a platform role to create an organisation', async () => {
+    const database = provisioningDatabase()
+    const { dependencies, audit } = setup(database, {
+      isPlatformAdmin: async () => false,
+    })
+    const identity = identityThat(async () => 'zitadel-1')
+
+    const response = await app(dependencies, identity).handle(
       post({ name: 'General Hospital', slug: 'general' }),
     )
 
-    expect(response.status).toBe(403)
-    expect(await response.json()).toMatchObject({ error: { code: 'FORBIDDEN' } })
-    expect(pool.connections()).toBe(0)
-    expect(database.statements).toEqual([])
-    expect(audit.events).toEqual([])
+    expect(response.status).toBe(201)
+    expect(audit.events[0]?.eventType).toBe('organisation.superadmin')
   })
 
   test('requires a bearer session', async () => {
@@ -361,7 +390,7 @@ describe('POST /v1/admin/organisations', () => {
     })
   })
 
-  test('returns an existing active organisation without calling the provider again', async () => {
+  test('refuses an address that already belongs to an active organisation', async () => {
     const database = provisioningDatabase({ existing: [activeRow] })
     const { dependencies, audit } = setup(database)
     const identity = unusedIdentity()
@@ -370,8 +399,8 @@ describe('POST /v1/admin/organisations', () => {
       post({ name: 'General Hospital', slug: 'general' }),
     )
 
-    expect(response.status).toBe(201)
-    expect(await response.json()).toMatchObject({ status: 'active', zitadelOrgId: 'zitadel-1' })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ error: { code: 'CONFLICT' } })
     expect(identity.calls).toEqual([])
     expect(database.statements.some((sql) => sql.includes('update control.organisation'))).toBe(false)
     expect(audit.events).toEqual([])

@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
 import { getSession } from "@/lib/auth/session";
+import { hasOrganisationScope } from "@/lib/admin/scope";
 
 import { SuperadminsView } from "./_components/superadmins-view";
 
@@ -19,8 +20,15 @@ export default async function SuperadminsPage({
   const { organisationId } = await params;
   const session = await getSession();
   if (session === null) redirect("/login?returnTo=/dashboard");
-  if (!session.permissions.includes("platform.manage")) {
+  if (
+    !hasOrganisationScope(
+      session.permissions,
+      session.memberships,
+      "organisation.manage",
+      organisationId,
+    )
+  ) {
     redirect(`/dashboard/${organisationId}`);
   }
-  return <SuperadminsView />;
+  return <SuperadminsView organisationId={organisationId} />;
 }

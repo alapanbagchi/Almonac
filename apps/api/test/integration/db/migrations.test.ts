@@ -374,7 +374,7 @@ describe('control database schema', () => {
       'select version from control.schema_metadata where id = 1',
     )
 
-    expect(result.rows[0]?.version).toBe(12)
+    expect(result.rows[0]?.version).toBe(13)
   })
 })
 
@@ -559,7 +559,7 @@ describe('runtime privileges', () => {
       await rejects(
         client,
         `update control.role set name = $1 where organisation_id is null and key = $2`,
-        ['Changed name', 'superadmin'],
+        ['Changed name', 'platform_admin'],
         '42501',
       )
 
@@ -569,7 +569,7 @@ describe('runtime privileges', () => {
          select role.id, permission.key
          from control.role
          join control.permission on permission.key = 'clinical.read'
-         where role.organisation_id is null and role.key = 'superadmin'`,
+         where role.organisation_id is null and role.key = 'platform_admin'`,
         [],
         '42501',
       )
@@ -585,7 +585,7 @@ describe('runtime privileges', () => {
         `platform-${suffix}`,
         `platform-${suffix}@example.test`,
       )
-      const roleId = await findSystemRole(client, 'superadmin')
+      const roleId = await findSystemRole(client, 'platform_admin')
 
       await rejects(
         client,
@@ -771,7 +771,7 @@ describe('access model', () => {
         'subject-role-user',
         'role-user@example.test',
       )
-      const platformRole = await findSystemRole(client, 'superadmin')
+      const platformRole = await findSystemRole(client, 'platform_admin')
 
       await client.query(
         'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
@@ -986,65 +986,26 @@ describe('access model', () => {
     await ownerPool.query('delete from control.role where id = $1', [roleId])
   })
 
-  test('bootstraps, grants and revokes superadmins as the runtime', async () => {
+  test('instantiates superadmin per organisation, never at platform scope', async () => {
     await withTransaction(ownerPool, async (client) => {
-      let earliest = await client.query<{ id: string }>(
-        'select id from identity.app_user order by created_at, id limit 1',
-      )
-      if (!earliest.rows[0]) {
-        await createUser(client, 'superadmin-founder', 'superadmin-founder@example.test')
-        earliest = await client.query<{ id: string }>(
-          'select id from identity.app_user order by created_at, id limit 1',
+      const organisation = await createOrganisation(client, 'superadmin-org')
+      const roleId = await client
+        .query<{ role_id: string }>(
+          'select control.instantiate_role_template($1, $2) as role_id',
+          [organisation, 'superadmin'],
         )
-      }
-      if (!earliest.rows[0]) throw new Error('missing bootstrap user')
+        .then((result) => result.rows[0]!.role_id)
 
-      await client.query('set local role almonac_app')
-
-      const outcome = async (sql: string, values: unknown[]): Promise<string> => {
-        const result = await client.query<{ outcome: string }>(sql, values)
-        return result.rows[0]!.outcome
-      }
-      const grant = (by: string, user: string) =>
-        outcome('select control.grant_superadmin($1, $2) as outcome', [by, user])
-      const revoke = (by: string, user: string) =>
-        outcome('select control.revoke_superadmin($1, $2) as outcome', [by, user])
-
-      const bootstrapped = await client.query<{ bootstrapped: boolean }>(
-        'select control.bootstrap_superadmin($1) as bootstrapped',
-        [earliest.rows[0].id],
+      const role = await client.query<{ scope: string; is_system: boolean }>(
+        'select scope, is_system from control.role where id = $1',
+        [roleId],
       )
-      expect(bootstrapped.rows[0]!.bootstrapped).toBe(true)
-      const retried = await client.query<{ bootstrapped: boolean }>(
-        'select control.bootstrap_superadmin($1) as bootstrapped',
-        [earliest.rows[0].id],
-      )
-      expect(retried.rows[0]!.bootstrapped).toBe(false)
+      expect(role.rows[0]).toEqual({ scope: 'organisation', is_system: false })
 
-      // Create these after bootstrap: same-transaction rows share created_at,
-      // so a smaller random id could otherwise become the "first" account.
-      const actor = await createUser(
-        client,
-        'superadmin-actor',
-        'superadmin-actor@example.test',
+      const system = await client.query<{ count: number }>(
+        "select count(*)::int as count from control.role where organisation_id is null and key = 'superadmin'",
       )
-      const target = await createUser(
-        client,
-        'superadmin-target',
-        'superadmin-target@example.test',
-      )
-
-      // A member without the platform role cannot hand it out.
-      expect(await grant(actor, target)).toBe('forbidden')
-      expect(await grant(earliest.rows[0].id, actor)).toBe('granted')
-      expect(await grant(actor, target)).toBe('granted')
-      expect(await grant(actor, target)).toBe('already')
-
-      expect(await revoke(actor, target)).toBe('removed')
-      expect(await revoke(actor, target)).toBe('missing')
-      expect(await revoke(actor, earliest.rows[0].id)).toBe('removed')
-      // The last superadmin cannot be removed.
-      expect(await revoke(actor, actor)).toBe('last')
+      expect(system.rows[0]!.count).toBe(0)
     })
   })
 
@@ -1069,7 +1030,7 @@ describe('access model', () => {
     const input = {
       name: `Provision ${suffix}`,
       slug,
-      roleTemplates: ['org_admin', 'hospital_admin', 'clinician', 'auditor'],
+      roleTemplates: ['superadmin', 'org_admin', 'hospital_admin', 'clinician', 'auditor'],
     }
 
     const created = (await provisionOrganisation(provisioning, context, input)).organisation
@@ -1088,6 +1049,7 @@ describe('access model', () => {
       'clinician',
       'hospital_admin',
       'org_admin',
+      'superadmin',
     ])
 
     // The rollback at the end of the suite cannot drop referenced templates.
@@ -1148,7 +1110,7 @@ describe('access model', () => {
         organisation,
         hospital,
       )
-      const platformRole = await findSystemRole(client, 'superadmin')
+      const platformRole = await findSystemRole(client, 'platform_admin')
 
       await rejects(
         client,
@@ -1983,14 +1945,15 @@ describe('access model', () => {
     await ownerPool.query(up)
     await ownerPool.query(up)
 
-    // The seed still writes the retired platform role; the follow-up migration
-    // folds it into superadmin. Apply both to reach the shipped catalogue.
-    const superadmin = await Bun.file(
-      new URL('../../../migrations/017_superadmin.sql', import.meta.url),
-    ).text()
-    const fold = superadmin.split('-- Down Migration')[0]
-    if (!fold) throw new Error('superadmin migration has no Up section')
-    await ownerPool.query(fold)
+    // Apply the role migrations after the seed to reach the shipped catalogue.
+    for (const name of ['017_superadmin.sql', '018_per_organisation_superadmin.sql']) {
+      const migration = await Bun.file(
+        new URL(`../../../migrations/${name}`, import.meta.url),
+      ).text()
+      const up = migration.split('-- Down Migration')[0]
+      if (!up) throw new Error(`${name} has no Up section`)
+      await ownerPool.query(up)
+    }
 
     const roles = await ownerPool.query<{ key: string }>(
       `select key from control.role
@@ -2015,7 +1978,7 @@ describe('access model', () => {
 
     expect(roles.rows.map((row) => row.key)).toEqual([
       'break_glass_approver',
-      'superadmin',
+      'platform_admin',
     ])
     expect(permissions.rows).toHaveLength(9)
     expect(templates.rows.map((row) => row.key)).toEqual([
@@ -2023,10 +1986,11 @@ describe('access model', () => {
       'clinician',
       'hospital_admin',
       'org_admin',
+      'superadmin',
     ])
-    expect(links.rows[0]!.count).toBe(13)
-    expect(versions.rows[0]!.count).toBe(4)
-    expect(events.rows[0]!.count).toBe(15)
+    expect(links.rows[0]!.count).toBe(17)
+    expect(versions.rows[0]!.count).toBe(5)
+    expect(events.rows[0]!.count).toBe(16)
   })
 })
 
@@ -2889,7 +2853,7 @@ describe('admin routes', () => {
     const organisation = await createOrganisation(ownerPool, 'platform-invite')
     const role = await createRole(ownerPool, organisation, 'platform_invite_role', 'organisation')
     const invitee = await createUser(ownerPool, 'platform-invitee', 'platform-invitee@example.test')
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const platformRole = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [invitee, platformRole],
@@ -2933,19 +2897,28 @@ describe('admin routes', () => {
     }
   })
 
-  test('grants and revokes superadmins through the admin routes', async () => {
+  test('grants and revokes organisation superadmins through the admin routes', async () => {
+    const organisation = await createOrganisation(ownerPool, 'route-superadmin-org')
+    const superadminRole = await ownerPool
+      .query<{ role_id: string }>(
+        'select control.instantiate_role_template($1, $2) as role_id',
+        [organisation, 'superadmin'],
+      )
+      .then((result) => result.rows[0]!.role_id)
     const actor = await createUser(ownerPool, 'route-superadmin', 'route-superadmin@example.test')
     const target = await createUser(ownerPool, 'route-target', 'route-target@example.test')
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const actorMembership = await createMembership(ownerPool, actor, organisation, null)
+    const targetMembership = await createMembership(ownerPool, target, organisation, null)
     await ownerPool.query(
-      'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
-      [actor, platformRole],
+      `insert into control.membership_role (membership_id, role_id, validity)
+       values ($1, $2, tstzrange(now(), null, '[)'))`,
+      [actorMembership, superadminRole],
     )
 
-    try {
-      const { app, sessions } = application()
-      const issued = await sessions.mint({
-        userId: actor,
+    const { app, sessions } = application()
+    const mint = (userId: string) =>
+      sessions.mint({
+        userId,
         identityIssuer: 'http://localhost:8080',
         zitadelSessionId: null,
         oidcSid: null,
@@ -2958,73 +2931,57 @@ describe('admin routes', () => {
         ip: null,
         userAgentHash: null,
       })
-      const headers = {
-        authorization: `Bearer ${issued.token}`,
-        'content-type': 'application/json',
-      }
-
-      // Holding a session is not enough to read or change the operator list.
-      const outsider = await sessions.mint({
-        userId: target,
-        identityIssuer: 'http://localhost:8080',
-        zitadelSessionId: null,
-        oidcSid: null,
-        acr: null,
-        idTokenHintCiphertext: null,
-        keyVersion: null,
-        amr: ['pwd'],
-        authTime: new Date(Date.now() - 60_000),
-        aal: 1,
-        ip: null,
-        userAgentHash: null,
-      })
-      const denied = await app.handle(
-        new Request('http://localhost/v1/admin/superadmins', {
-          headers: { authorization: `Bearer ${outsider.token}` },
-        }),
-      )
-      expect(denied.status).toBe(403)
-
-      const granted = await app.handle(
-        new Request('http://localhost/v1/admin/superadmins', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            email: 'route-target@example.test',
-            reason: 'Covers the operator rota.',
-          }),
-        }),
-      )
-      expect(granted.status).toBe(200)
-
-      const listed = await app.handle(
-        new Request('http://localhost/v1/admin/superadmins', { headers }),
-      )
-      expect(listed.status).toBe(200)
-      const page = await listed.json() as { items: { userId: string; email: string }[] }
-      expect(page.items.map((item) => item.userId)).toContain(target)
-
-      const revoked = await app.handle(
-        new Request(`http://localhost/v1/admin/superadmins/${target}/revoke`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ reason: 'Left the operator rota.' }),
-        }),
-      )
-      expect(revoked.status).toBe(200)
-
-      const audits = await ownerPool.query<{ count: number }>(
-        `select count(*)::int as count from audit.event
-          where actor_user_id = $1 and event_type = 'platform.superadmin'`,
-        [actor],
-      )
-      expect(audits.rows[0]!.count).toBe(2)
-    } finally {
-      await ownerPool.query(
-        'delete from control.platform_assignment where user_id = any($1::uuid[])',
-        [[actor, target]],
-      )
+    const issued = await mint(actor)
+    const outsider = await mint(target)
+    const headers = {
+      authorization: `Bearer ${issued.token}`,
+      'content-type': 'application/json',
     }
+    const route = `http://localhost/v1/admin/organisations/${organisation}/superadmins`
+
+    // Holding a session is not enough to read the list.
+    const denied = await app.handle(
+      new Request(route, {
+        headers: { authorization: `Bearer ${outsider.token}` },
+      }),
+    )
+    expect(denied.status).toBe(403)
+
+    const granted = await app.handle(
+      new Request(route, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: 'route-target@example.test',
+          reason: 'Covers the owner rota.',
+        }),
+      }),
+    )
+    expect(granted.status).toBe(200)
+
+    const listed = await app.handle(new Request(route, { headers }))
+    expect(listed.status).toBe(200)
+    const page = await listed.json() as {
+      items: { membershipId: string; userId: string; email: string }[]
+    }
+    expect(page.items.map((item) => item.userId)).toContain(target)
+
+    const revoked = await app.handle(
+      new Request(`${route}/${targetMembership}/revoke`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reason: 'Left the owner rota.' }),
+      }),
+    )
+    expect(revoked.status).toBe(200)
+
+    const audits = await ownerPool.query<{ count: number }>(
+      `select count(*)::int as count from audit.event
+        where actor_user_id = $1 and event_type = 'organisation.superadmin'
+          and reason_code = 'organisation.superadmin'`,
+      [actor],
+    )
+    expect(audits.rows[0]!.count).toBe(2)
   })
 
   test('rejects malformed route identifiers before the handler', async () => {
@@ -3095,7 +3052,7 @@ describe('admin routes', () => {
     await createOrganisation(ownerPool, 'pagination-first')
     await createOrganisation(ownerPool, 'pagination-second')
     const user = await createUser(ownerPool, 'pagination-user', 'pagination@example.test')
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const platformRole = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [user, platformRole],
@@ -3145,7 +3102,7 @@ describe('admin routes', () => {
     }
   })
 
-  test('denies organisation creation without platform permission', async () => {
+  test('lets any member create an organisation and become its superadmin', async () => {
     const user = await createUser(ownerPool, 'admin-route-user', 'route@example.test')
     const { app, sessions } = application()
     const issued = await sessions.mint({
@@ -3162,23 +3119,44 @@ describe('admin routes', () => {
       ip: null,
       userAgentHash: null,
     })
-    const response = await app.handle(
-      new Request('http://localhost/v1/admin/organisations', {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${issued.token}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ name: 'Denied', slug: 'denied' }),
-      }),
-    )
-    expect(response.status).toBe(403)
-    const body = await response.json() as { error: { code: string } }
-    expect(body.error.code).toBe('FORBIDDEN')
-    const created = await ownerPool.query<{ count: number }>(
-      "select count(*)::int as count from control.organisation where slug = 'denied'",
-    )
-    expect(created.rows[0]!.count).toBe(0)
+    try {
+      const response = await app.handle(
+        new Request('http://localhost/v1/admin/organisations', {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${issued.token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ name: 'Self Service', slug: 'self-service' }),
+        }),
+      )
+      expect(response.status).toBe(201)
+
+      const membership = await ownerPool.query<{ role: string }>(
+        `select role.key as role
+           from control.organisation as organisation
+           join control.membership as membership on membership.organisation_id = organisation.id
+           join control.membership_role as membership_role on membership_role.membership_id = membership.id
+           join control.role as role on role.id = membership_role.role_id
+          where organisation.slug = 'self-service' and membership.user_id = $1`,
+        [user],
+      )
+      expect(membership.rows.map((row) => row.role)).toContain('superadmin')
+    } finally {
+      // The suite migrates down afterwards; role rows must not outlive their templates.
+      const organisationIds = `select id from control.organisation where slug = 'self-service'`
+      await ownerPool.query(
+        `delete from control.membership_role
+          where membership_id in (
+            select id from control.membership where organisation_id in (${organisationIds})
+          )`,
+      )
+      await ownerPool.query(
+        `delete from control.membership where organisation_id in (${organisationIds})`,
+      )
+      await ownerPool.query(`delete from control.role where organisation_id in (${organisationIds})`)
+      // Keep the organisation: audit evidence references it and is append-only.
+    }
   })
 
   test('answers an unusable primary domain with a domain error', async () => {
@@ -3186,7 +3164,7 @@ describe('admin routes', () => {
     const hospital = await createHospital(ownerPool, organisation, 'primary-hospital')
     const domain = await createDomain(ownerPool, hospital, 'primary-domain.example.test')
     const user = await createUser(ownerPool, 'primary-domain-user', 'primary-domain@example.test')
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const platformRole = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [user, platformRole],
@@ -3229,7 +3207,7 @@ describe('admin routes', () => {
   test('keeps a hospital uncreated when its audit record cannot be written', async () => {
     const organisation = await createOrganisation(ownerPool, 'hospital-audit-rollback')
     const admin = await createUser(ownerPool, 'hospital-audit-admin', 'hospital-audit@example.test')
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const platformRole = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [admin, platformRole],
@@ -3264,7 +3242,7 @@ describe('admin routes', () => {
     const admin = await createUser(ownerPool, 'membership-audit-admin', 'membership-audit@example.test')
     const member = await createUser(ownerPool, 'membership-audit-member', 'member-audit@example.test')
     const membership = await createMembership(ownerPool, member, organisation, null)
-    const platformRole = await findSystemRole(ownerPool, 'superadmin')
+    const platformRole = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [admin, platformRole],
@@ -3656,7 +3634,7 @@ describe('session access repository', () => {
 
   test('includes platform permissions without a membership', async () => {
     const user = await createUser(ownerPool, 'access-platform', 'platform@example.test')
-    const role = await findSystemRole(ownerPool, 'superadmin')
+    const role = await findSystemRole(ownerPool, 'platform_admin')
     await ownerPool.query(
       'insert into control.platform_assignment (user_id, role_id) values ($1, $2)',
       [user, role],
@@ -3781,7 +3759,7 @@ describe('onboarding service', () => {
       [user],
     )
     expect(membership.rows).toHaveLength(1)
-    expect(membership.rows[0]!.role).toBe('org_admin')
+    expect(membership.rows[0]!.role).toBe('superadmin')
     expect(membership.rows[0]!.home).toBe(organisation.id)
 
     const audit = await ownerPool.query<{ count: number }>(

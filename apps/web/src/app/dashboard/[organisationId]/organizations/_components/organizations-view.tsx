@@ -23,7 +23,7 @@ export function OrganizationsView() {
     );
   }
 
-  const { organisations, canCreate } = query.data;
+  const { organisations } = query.data;
 
   return (
     <div>
@@ -31,14 +31,12 @@ export function OrganizationsView() {
         title="Organizations"
         description="Organisations own hospitals. Membership, not organisation ownership, grants access."
         action={
-          canCreate ? (
-            <Link
-              href="/organizations/new"
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-            >
-              Create organisation
-            </Link>
-          ) : undefined
+          <Link
+            href="/organizations/new"
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            Create organisation
+          </Link>
         }
       />
 

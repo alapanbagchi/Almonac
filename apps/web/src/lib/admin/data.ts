@@ -54,10 +54,7 @@ async function findOrganisation(
 
 export async function loadOrganisationsData(): Promise<OrganisationsView> {
   const context = await requireContext();
-  return {
-    organisations: await listOrganisations(context),
-    canCreate: hasPermission(context, "platform.manage"),
-  };
+  return { organisations: await listOrganisations(context) };
 }
 
 export async function loadFacilitiesData(
@@ -233,22 +230,26 @@ export async function loadBreakGlassData(): Promise<BreakGlassView> {
   };
 }
 
-export async function loadSuperadminsData(): Promise<Superadmin[]> {
+export async function loadSuperadminsData(organisationId: string): Promise<Superadmin[]> {
   const context = await requireContext();
-  return (await context.api.listSuperadmins(context.token)).items;
+  return (await context.api.listSuperadmins(context.token, organisationId)).items;
 }
 
-export async function grantSuperadminData(input: {
-  email: string;
-  reason: string;
-}): Promise<void> {
+export async function grantSuperadminData(
+  organisationId: string,
+  input: { email: string; reason: string },
+): Promise<void> {
   const context = await requireContext();
-  await context.api.grantSuperadmin(context.token, input);
+  await context.api.grantSuperadmin(context.token, organisationId, input);
 }
 
-export async function revokeSuperadminData(userId: string, reason: string): Promise<void> {
+export async function revokeSuperadminData(
+  organisationId: string,
+  membershipId: string,
+  reason: string,
+): Promise<void> {
   const context = await requireContext();
-  await context.api.revokeSuperadmin(context.token, userId, reason);
+  await context.api.revokeSuperadmin(context.token, organisationId, membershipId, reason);
 }
 
 export async function createOrganisationData(input: {

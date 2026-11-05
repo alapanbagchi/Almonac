@@ -99,6 +99,7 @@ export const auditEntrySchema = z.object({
 });
 
 export const superadminSchema = z.object({
+  membershipId: id,
   userId: id,
   email: z.email().max(320),
   displayName: z.string().min(1).max(200),

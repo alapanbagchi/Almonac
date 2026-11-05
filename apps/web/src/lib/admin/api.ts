@@ -236,14 +236,36 @@ export function createAdminApi({
       call(token, "POST", "/invitations/accept", invitationSchema, {
         token: invitationToken,
       }),
-    listSuperadmins: (token: string): Promise<SuperadminPage> =>
-      allPages((query) => call(token, "GET", `/superadmins${query}`, superadminPageSchema)),
-    grantSuperadmin: (token: string, input: { email: string; reason: string }): Promise<void> =>
-      call(token, "POST", "/superadmins", okSchema, input).then(() => undefined),
-    revokeSuperadmin: (token: string, userId: string, reason: string): Promise<void> =>
-      call(token, "POST", `/superadmins/${userId}/revoke`, okSchema, { reason }).then(
+    listSuperadmins: (token: string, organisationId: string): Promise<SuperadminPage> =>
+      allPages((query) =>
+        call(
+          token,
+          "GET",
+          `/organisations/${organisationId}/superadmins${query}`,
+          superadminPageSchema,
+        ),
+      ),
+    grantSuperadmin: (
+      token: string,
+      organisationId: string,
+      input: { email: string; reason: string },
+    ): Promise<void> =>
+      call(token, "POST", `/organisations/${organisationId}/superadmins`, okSchema, input).then(
         () => undefined,
       ),
+    revokeSuperadmin: (
+      token: string,
+      organisationId: string,
+      membershipId: string,
+      reason: string,
+    ): Promise<void> =>
+      call(
+        token,
+        "POST",
+        `/organisations/${organisationId}/superadmins/${membershipId}/revoke`,
+        okSchema,
+        { reason },
+      ).then(() => undefined),
     listAudit: (
       token: string,
       organisationId: string,

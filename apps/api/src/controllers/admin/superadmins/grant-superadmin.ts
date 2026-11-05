@@ -1,7 +1,6 @@
 import type { AdminRequestContext } from '../../../guards/admin-context'
-import { createAppUserRepository } from '../../../repositories/app-user-repository'
 import { createSuperadminRepository } from '../../../repositories/superadmin-repository'
-import { forbidden, notFound, unavailable } from '../../../shared/errors'
+import { notFound, unavailable } from '../../../shared/errors'
 import type { AdminDependencies } from '../dependencies'
 
 export interface GrantSuperadminInput {
@@ -9,49 +8,62 @@ export interface GrantSuperadminInput {
   readonly reason: string
 }
 
-/** Give one existing account the platform role. Granting twice is harmless. */
+/** Make an existing member a superadmin of this organisation. */
 export async function grantSuperadmin(
   d: AdminDependencies,
   context: AdminRequestContext,
+  organisationId: string,
   input: GrantSuperadminInput,
 ): Promise<{ ok: true }> {
-  if (!(await d.isPlatformAdmin(context.actor.id))) throw forbidden()
+  await d.authorize(context.actor.id, 'organisation.manage', {
+    organisationId,
+    hospitalId: null,
+  })
 
-  const target = await createAppUserRepository(d.db).findByEmail(
+  const member = await createSuperadminRepository(d.db).findMember(
+    organisationId,
     input.email.trim().toLowerCase(),
   )
-  if (!target) throw notFound('No account exists with that email address.')
+  if (member === null) {
+    throw notFound('No active member has that email address.')
+  }
 
-  const outcome = await d.transaction(async (db) => {
-    const result = await createSuperadminRepository(db).grant(context.actor.id, target.id)
-    if (result === 'granted') {
+  await d.transaction(async (db) => {
+    const superadmins = createSuperadminRepository(db)
+    const roleId = await superadmins.role(organisationId)
+    if (roleId === null) throw unavailable('The superadmin role is not configured.')
+
+    await superadmins.lock(organisationId)
+    const added = await superadmins.grant(
+      member.membershipId,
+      roleId,
+      context.actor.id,
+      new Date(),
+    )
+    if (added) {
       await d.audit.write(
         {
           actorUserId: context.actor.id,
           actorType: 'user',
           sessionId: context.sessionId,
-          organisationId: null,
+          organisationId,
           hospitalId: null,
-          eventType: 'platform.superadmin',
+          eventType: 'organisation.superadmin',
           outcome: 'success',
-          targetType: 'user',
-          targetId: target.id,
+          targetType: 'membership',
+          targetId: member.membershipId,
           requestId: context.requestId,
           reason: input.reason,
-          reasonCode: 'platform.superadmin',
+          reasonCode: 'organisation.superadmin',
           ip: context.ip,
           userAgentHash: context.userAgentHash,
-          metadata: { action: 'granted', user_id: target.id },
+          metadata: { action: 'granted', membership_id: member.membershipId, role_id: roleId },
         },
         db,
       )
     }
-    return result
+    return added
   })
 
-  if (outcome === 'forbidden') throw forbidden()
-  if (outcome === 'missing_role') {
-    throw unavailable('The superadmin role is not configured.')
-  }
   return { ok: true }
 }

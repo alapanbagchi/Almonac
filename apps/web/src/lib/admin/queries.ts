@@ -22,7 +22,8 @@ export const adminKeys = {
   audit: (organisationId: string, cursor: string | undefined) =>
     [...adminKeys.all, "audit", organisationId, cursor ?? null] as const,
   breakGlass: () => [...adminKeys.all, "break-glass"] as const,
-  superadmins: () => [...adminKeys.all, "superadmins"] as const,
+  superadmins: (organisationId: string) =>
+    [...adminKeys.all, "superadmins", organisationId] as const,
 };
 
 export const organisationsQuery = () =>
@@ -49,10 +50,10 @@ export const auditQuery = (organisationId: string, cursor: string | undefined) =
     queryFn: () => unwrapAction(getAuditLog(organisationId, cursor)),
   });
 
-export const superadminsQuery = () =>
+export const superadminsQuery = (organisationId: string) =>
   queryOptions({
-    queryKey: adminKeys.superadmins(),
-    queryFn: () => unwrapAction(getSuperadmins()),
+    queryKey: adminKeys.superadmins(organisationId),
+    queryFn: () => unwrapAction(getSuperadmins(organisationId)),
   });
 
 export const breakGlassQuery = () =>

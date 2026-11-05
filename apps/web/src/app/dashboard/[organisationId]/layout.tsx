@@ -34,7 +34,6 @@ export default async function OrganisationLayout({
         hospitals={toSessionHospitals(session)}
         organisations={organisations.map(({ id, name }) => ({ id, name }))}
         organisationId={selected.id}
-        canManagePlatform={session.permissions.includes("platform.manage")}
         user={toSessionUser(session)}
       />
       <main className="flex-1 px-6 py-10 lg:px-12">

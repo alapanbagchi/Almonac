@@ -69,25 +69,37 @@ export async function getAuditLog(
   );
 }
 
-export async function getSuperadmins(): Promise<ActionResult<Superadmin[]>> {
-  return run(data.loadSuperadminsData);
+export async function getSuperadmins(
+  organisationId: string,
+): Promise<ActionResult<Superadmin[]>> {
+  return validated(schemas.uuid, organisationId, data.loadSuperadminsData);
 }
 
 export async function grantSuperadmin(input: {
+  organisationId: string;
   email: string;
   reason: string;
 }): Promise<ActionResult<void>> {
-  return validated(schemas.superadminGrantInput, input, data.grantSuperadminData);
+  const id = schemas.uuid.safeParse(input.organisationId);
+  if (!id.success) return { ok: false, code: "VALIDATION_FAILED" };
+  return validated(schemas.superadminGrantInput, input, (value) =>
+    data.grantSuperadminData(id.data, value),
+  );
 }
 
 export async function revokeSuperadmin(input: {
-  userId: string;
+  organisationId: string;
+  membershipId: string;
   reason: string;
 }): Promise<ActionResult<void>> {
-  const id = schemas.uuid.safeParse(input.userId);
+  const ids = z.object({ organisationId: schemas.uuid, membershipId: schemas.uuid }).safeParse(
+    input,
+  );
   const why = schemas.reason.safeParse(input.reason);
-  if (!id.success || !why.success) return { ok: false, code: "VALIDATION_FAILED" };
-  return run(() => data.revokeSuperadminData(id.data, why.data));
+  if (!ids.success || !why.success) return { ok: false, code: "VALIDATION_FAILED" };
+  return run(() =>
+    data.revokeSuperadminData(ids.data.organisationId, ids.data.membershipId, why.data),
+  );
 }
 
 export async function getBreakGlass(): Promise<ActionResult<BreakGlassView>> {

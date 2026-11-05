@@ -18,9 +18,6 @@ export default async function NewOrganisationPage() {
   if (session === null) redirect("/login?returnTo=/organizations/new");
 
   const first = session.memberships.length === 0;
-  if (!first && !session.permissions.includes("platform.manage")) {
-    redirect("/dashboard");
-  }
 
   return (
     <AuthShell

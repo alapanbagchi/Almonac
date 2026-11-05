@@ -10,7 +10,11 @@ export interface AdminChange {
   readonly hospitalId: string | null
 }
 
-export type AdminEventType = 'admin.change' | 'membership.change' | 'role.assign'
+export type AdminEventType =
+  | 'admin.change'
+  | 'membership.change'
+  | 'role.assign'
+  | 'organisation.superadmin'
 
 /** Human wording for an audit reason code: 'hospital.domain_added' → 'hospital domain added'. */
 export function humanReason(code: string): string {

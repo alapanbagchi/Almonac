@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks'
 import type { AdminDependencies } from '../dependencies'
 import type { AdminRequestContext } from '../../../guards/admin-context'
 import type { DatabaseQuery } from '../../../db/pool'
+import { createMembershipRepository } from '../../../repositories/membership-repository'
 import { recordAdminChange } from '../../../shared/change-log'
 import { NO_METRICS } from '../../../shared/metrics'
 import {
@@ -13,6 +14,8 @@ export interface ProvisionOrganisationInput {
   readonly name: string
   readonly slug: string
   readonly roleTemplates: readonly string[]
+  /** The creator becomes an organisation superadmin in the same transaction. */
+  readonly ownerUserId?: string
 }
 
 export interface ProvisionedOrganisation {
@@ -59,6 +62,7 @@ export async function provisionOrganisation(
     }
 
     const provisioned = await organisations.markProvisioned(organisation.id, zitadelOrgId, new Date())
+    await addOwner(d, context, db, provisioned.id, input.ownerUserId, roles)
     await recordAdminChange(
       d.audit,
       context,
@@ -117,5 +121,53 @@ async function recordProvisioningFailure(
       metadata: { resource_type: 'organisation', resource_id: organisation.id },
     },
     db,
+  )
+}
+/** Give the creator the superadmin role once the organisation is live. */
+async function addOwner(
+  d: ProvisionDependencies,
+  context: AdminRequestContext,
+  db: DatabaseQuery,
+  organisationId: string,
+  ownerUserId: string | undefined,
+  roles: ReadonlyMap<string, string>,
+): Promise<void> {
+  if (ownerUserId === undefined) return
+  const roleId = roles.get('superadmin')
+  if (roleId === undefined) {
+    throw new Error('the superadmin role template is not configured')
+  }
+
+  const memberships = createMembershipRepository(db)
+  const existing = await memberships.findActiveForUser({
+    userId: ownerUserId,
+    organisationId,
+    hospitalId: null,
+  })
+  if (existing !== null) return
+
+  const membershipId = await memberships.createFromInvitation({
+    userId: ownerUserId,
+    organisationId,
+    hospitalId: null,
+    roleIds: [roleId],
+    assignedBy: ownerUserId,
+  })
+  await recordAdminChange(
+    d.audit,
+    context,
+    {
+      targetType: 'membership',
+      targetId: membershipId,
+      organisationId,
+      hospitalId: null,
+    },
+    'organisation.superadmin',
+    db,
+    {
+      eventType: 'organisation.superadmin',
+      reason: 'organisation creator',
+      metadata: { action: 'granted', membership_id: membershipId, role_id: roleId },
+    },
   )
 }

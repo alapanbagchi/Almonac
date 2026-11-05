@@ -37,11 +37,6 @@ interface NavGroup {
 
 const TOP_LEVEL: NavItem[] = [{ path: "", label: "Overview", icon: Home03 }];
 
-const PLATFORM: NavGroup = {
-  label: "Platform",
-  items: [{ path: "/superadmins", label: "Superadmins", icon: UserRound }],
-};
-
 const GROUPS: NavGroup[] = [
   {
     label: "Manage",
@@ -49,6 +44,7 @@ const GROUPS: NavGroup[] = [
       { path: "/organizations", label: "Organizations", icon: Globe02 },
       { path: "/facilities", label: "Facilities", icon: Location01 },
       { path: "/users", label: "Users & Roles", icon: UserRound },
+      { path: "/superadmins", label: "Superadmins", icon: UserRound },
     ],
   },
   {
@@ -145,15 +141,12 @@ function NavGroupSection({
 
 export function DashboardNav({
   organisationId,
-  canManagePlatform,
   onNavigate,
 }: {
   organisationId: string;
-  canManagePlatform: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const groups = canManagePlatform ? [...GROUPS, PLATFORM] : GROUPS;
   return (
     <nav aria-label="Dashboard" className="space-y-0.5">
       {TOP_LEVEL.map((item) => {
@@ -168,7 +161,7 @@ export function DashboardNav({
           />
         );
       })}
-      {groups.map((group) => (
+      {GROUPS.map((group) => (
         <div key={group.label} className="pt-2">
           <NavGroupSection
             group={group}

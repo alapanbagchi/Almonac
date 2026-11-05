@@ -7,30 +7,40 @@ import { adminContextOf, adminGuard } from '../guards/admin-context'
 import { pageQuery, pageRequest, pageSchema, pageValues } from '../shared/pagination'
 import { instant, okSchema, reason, reasonBody, routeDetail, uuid } from '../shared/validation'
 
+const organisationParams = t.Object({ organisationId: uuid })
+
 const superadminSchema = t.Object({
+  membershipId: uuid,
   userId: uuid,
   email: t.String(),
   displayName: t.String(),
   grantedAt: instant,
 })
 
-/** The platform operator list. Every route checks platform.manage itself. */
+/** Organisation superadmins. Each route checks organisation.manage itself. */
 export function superadminsRouter(d: AdminDependencies) {
   return new Elysia({ name: 'admin.superadmins', prefix: '/v1/admin' })
     .use(adminGuard(d))
     .get(
-      '/superadmins',
+      '/organisations/:organisationId/superadmins',
       {
+        params: organisationParams,
         query: pageQuery,
         response: { 200: pageSchema(superadminSchema) },
-        detail: routeDetail('List superadmins'),
+        detail: routeDetail('List organisation superadmins'),
       },
       (context) =>
-        listSuperadmins(d, adminContextOf(context), pageRequest(pageValues(context))),
+        listSuperadmins(
+          d,
+          adminContextOf(context),
+          context.params.organisationId,
+          pageRequest(pageValues(context)),
+        ),
     )
     .post(
-      '/superadmins',
+      '/organisations/:organisationId/superadmins',
       {
+        params: organisationParams,
         body: t.Object({
           email: t.String({ format: 'email', minLength: 3, maxLength: 320 }),
           reason,
@@ -38,19 +48,20 @@ export function superadminsRouter(d: AdminDependencies) {
         response: { 200: okSchema },
         detail: routeDetail('Grant the superadmin role'),
       },
-      (context) => grantSuperadmin(d, adminContextOf(context), context.body),
+      (context) =>
+        grantSuperadmin(d, adminContextOf(context), context.params.organisationId, context.body),
     )
     .post(
-      '/superadmins/:userId/revoke',
+      '/organisations/:organisationId/superadmins/:membershipId/revoke',
       {
-        params: t.Object({ userId: uuid }),
+        params: t.Object({ organisationId: uuid, membershipId: uuid }),
         body: reasonBody,
         response: { 200: okSchema },
         detail: routeDetail('Revoke the superadmin role'),
       },
       (context) =>
-        revokeSuperadmin(d, adminContextOf(context), {
-          userId: context.params.userId,
+        revokeSuperadmin(d, adminContextOf(context), context.params.organisationId, {
+          membershipId: context.params.membershipId,
           reason: context.body.reason,
         }),
     )

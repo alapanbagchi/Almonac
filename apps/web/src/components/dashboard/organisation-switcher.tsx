@@ -22,12 +22,10 @@ export function OrganisationSwitcher({
   organisations,
   currentId,
   size = 40,
-  canCreate = false,
 }: {
   organisations: SessionOrganisation[];
   currentId: string;
   size?: number;
-  canCreate?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -67,15 +65,11 @@ export function OrganisationSwitcher({
             {organisation.name}
           </SelectItem>
         ))}
-        {canCreate ? (
-          <>
-            <SelectSeparator />
-            <SelectItem value={ADD_ORGANISATION}>
-              <PlusIcon className="size-4" />
-              Add organisation
-            </SelectItem>
-          </>
-        ) : null}
+        <SelectSeparator />
+        <SelectItem value={ADD_ORGANISATION}>
+          <PlusIcon className="size-4" />
+          Add organisation
+        </SelectItem>
       </SelectContent>
     </Select>
   );

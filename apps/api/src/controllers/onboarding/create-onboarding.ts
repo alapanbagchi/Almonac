@@ -9,6 +9,7 @@ import { createOrganisationRepository } from '../../repositories/organisation-re
 import type { OrganisationIdentity } from '../admin/dependencies'
 import { provisionOrganisation } from '../admin/organisations/provision'
 import type { OrganisationStatus } from '../../repositories/organisation-repository'
+import { RESERVED_ORGANISATION_SLUGS } from '../../shared/organisation-slug'
 
 export interface OnboardingDependencies {
   readonly db: DatabaseQuery
@@ -30,21 +31,9 @@ export interface OrganisationResponse {
 }
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-const RESERVED_SLUGS = new Set([
-  'admin',
-  'api',
-  'app',
-  'auth',
-  'dashboard',
-  'invitations',
-  'login',
-  'onboarding',
-  'signup',
-  'www',
-])
 
 /**
- * Give a new account its first organisation and an active organisation-admin
+ * Give a new account its first organisation and an organisation superadmin
  * membership. Only a user with no active membership may claim an organisation,
  * and an organisation that already has a member cannot be claimed by slug.
  */
@@ -59,7 +48,7 @@ export async function createOnboarding(
     throw ruleViolation('Organisation name is not valid.')
   }
   const slug = input.slug.trim().toLowerCase()
-  if (!SLUG_PATTERN.test(slug) || RESERVED_SLUGS.has(slug)) {
+  if (!SLUG_PATTERN.test(slug) || RESERVED_ORGANISATION_SLUGS.has(slug)) {
     throw ruleViolation('Organisation address is not valid.')
   }
 
@@ -73,9 +62,9 @@ export async function createOnboarding(
   const { organisation, roles } = await provisionOrganisation(dependencies, context, {
     name,
     slug,
-    roleTemplates: ['org_admin'],
+    roleTemplates: ['superadmin'],
   })
-  const roleId = roles.get('org_admin')
+  const roleId = roles.get('superadmin')
   if (roleId === undefined) throw new Error('organisation role template did not return a role')
 
   return dependencies.transaction(async (db) => {

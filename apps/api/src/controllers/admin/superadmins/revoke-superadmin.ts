@@ -1,57 +1,62 @@
 import type { AdminRequestContext } from '../../../guards/admin-context'
-import { createAppUserRepository } from '../../../repositories/app-user-repository'
 import { createSuperadminRepository } from '../../../repositories/superadmin-repository'
-import { conflict, forbidden, notFound, unavailable } from '../../../shared/errors'
+import { conflict, notFound } from '../../../shared/errors'
 import type { AdminDependencies } from '../dependencies'
 
 export interface RevokeSuperadminInput {
-  readonly userId: string
+  readonly membershipId: string
   readonly reason: string
 }
 
-/** Remove the platform role, but never leave the installation without one. */
+/** Remove the role, but leave the organisation with an owner. */
 export async function revokeSuperadmin(
   d: AdminDependencies,
   context: AdminRequestContext,
+  organisationId: string,
   input: RevokeSuperadminInput,
 ): Promise<{ ok: true }> {
-  if (!(await d.isPlatformAdmin(context.actor.id))) throw forbidden()
-
-  const target = await createAppUserRepository(d.db).findById(input.userId)
-  if (!target) throw notFound('Account not found.')
-
-  const outcome = await d.transaction(async (db) => {
-    const result = await createSuperadminRepository(db).revoke(context.actor.id, input.userId)
-    if (result === 'removed') {
-      await d.audit.write(
-        {
-          actorUserId: context.actor.id,
-          actorType: 'user',
-          sessionId: context.sessionId,
-          organisationId: null,
-          hospitalId: null,
-          eventType: 'platform.superadmin',
-          outcome: 'success',
-          targetType: 'user',
-          targetId: target.id,
-          requestId: context.requestId,
-          reason: input.reason,
-          reasonCode: 'platform.superadmin',
-          ip: context.ip,
-          userAgentHash: context.userAgentHash,
-          metadata: { action: 'revoked', user_id: target.id },
-        },
-        db,
-      )
-    }
-    return result
+  await d.authorize(context.actor.id, 'organisation.manage', {
+    organisationId,
+    hospitalId: null,
   })
 
-  if (outcome === 'forbidden') throw forbidden()
-  if (outcome === 'missing_role') {
-    throw unavailable('The superadmin role is not configured.')
-  }
-  if (outcome === 'missing') throw notFound('That account is not a superadmin.')
-  if (outcome === 'last') throw conflict('At least one superadmin is required.')
+  await d.transaction(async (db) => {
+    const superadmins = createSuperadminRepository(db)
+    await superadmins.lock(organisationId)
+
+    const target = await superadmins.find(organisationId, input.membershipId)
+    if (target === null) throw notFound('That member is not a superadmin.')
+    if ((await superadmins.count(organisationId)) <= 1) {
+      throw conflict('An organisation needs at least one superadmin.')
+    }
+
+    await superadmins.revoke(
+      target.membershipId,
+      target.roleId,
+      context.actor.id,
+      new Date(),
+      input.reason,
+    )
+    await d.audit.write(
+      {
+        actorUserId: context.actor.id,
+        actorType: 'user',
+        sessionId: context.sessionId,
+        organisationId,
+        hospitalId: null,
+        eventType: 'organisation.superadmin',
+        outcome: 'success',
+        targetType: 'membership',
+        targetId: target.membershipId,
+        requestId: context.requestId,
+        reason: input.reason,
+        reasonCode: 'organisation.superadmin',
+        ip: context.ip,
+        userAgentHash: context.userAgentHash,
+        metadata: { action: 'revoked', membership_id: target.membershipId, role_id: target.roleId },
+      },
+      db,
+    )
+  })
   return { ok: true }
 }
