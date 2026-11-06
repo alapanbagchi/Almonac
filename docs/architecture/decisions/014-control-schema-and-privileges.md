@@ -4,11 +4,11 @@
 - **Date:** 2026-11-03
 - **Revised:** 2026-11-04
 - **Deciders:** Backend, Security
-- **Related:** ADR-002, ADR-004, ADR-008, ADR-010, ADR-011, ADR-012, U-09, U-12
+- **Related:** ADR-002, ADR-004, ADR-008, ADR-010, ADR-011, ADR-012, ADR-018, U-09, U-12
 
 ## Context
 
-Almonac stores identity, tenancy, authorisation and audit records in one control database. This database is not a clinical database. It must never hold patient records (ADR-001 and ADR-011). It is still sensitive: a read of the identity tables exposes staff emails, session material and organisation structure. A write can grant access to a hospital.
+Almonac stores identity, tenancy, authorisation and audit records in one control database, named `almonac_registry`; `control` is the schema, not the database. This database is not a clinical database. It must never hold patient records (ADR-001 and ADR-011). It is still sensitive: a read of the identity tables exposes staff emails, session material and organisation structure. A write can grant access to a hospital.
 
 The first schema draft had these defects:
 
@@ -37,7 +37,7 @@ This ADR defines the replacement baseline. The integration tests apply it to Pos
 | `control` | Organisations, hospitals, domains, permissions, roles, memberships, break-glass grants, schema metadata | Never |
 | `audit` | Security and access events | Never |
 
-The API connects only to the control database. Hospital databases hold clinical data and have no identity or authorisation tables (ADR-002 and ADR-011).
+The API connects to the registry database for identity and control data, and to the matching organisation database for clinical data. Tenant databases have no identity or authorisation tables (ADR-011 and ADR-018).
 
 ### Migration and runtime roles
 

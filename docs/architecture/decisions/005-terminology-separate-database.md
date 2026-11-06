@@ -18,7 +18,7 @@ At the same time, hospitals do have **local** terminology: their own formulary e
 - Terminology lives in a **separate database** (`terminology`), loaded by an import job from official releases, and served **read-only** to the API.
 - Every concept carries its **system** and **version**: `(system, code, version)` is the identity, not `code` alone. A clinical record stores the code, system and version it was recorded against, so a later vocabulary release does not silently change the meaning of an old record.
 - Imports are versioned and idempotent: a new release is loaded alongside the previous one, validated, then activated; the old version remains readable for records that reference it.
-- Hospital-local terminology (formulary, mappings, overrides) lives in the **hospital database**, references the global concept by `(system, code, version)`, and is never written into the terminology database.
+- Hospital-local terminology (formulary, mappings, overrides) lives in the **organisation database**, scoped by `hospital_id`, references the global concept by `(system, code, version)`, and is never written into the terminology database.
 - The API resolves codes through a terminology service; clinical features never hardcode a code list, and never store a free-text drug or diagnosis where a coded value is required.
 
 ## Consequences
@@ -38,7 +38,7 @@ Negative:
 
 ## Alternatives considered
 
-- **Terminology tables in each hospital database.** Simple joins, but duplicates gigabytes per tenant, makes updates N times more expensive, and invites per-hospital edits to shared concepts. Rejected.
+- **Terminology tables in each organisation database.** Simple joins, but duplicates gigabytes per tenant, makes updates N times more expensive, and invites per-hospital edits to shared concepts. Rejected.
 - **External terminology server (e.g. a FHIR terminology service) only.** Attractive long-term, but adds a network dependency and licensing complexity before the first hospital exists. Not rejected permanently — the service boundary allows this to replace the database later.
 
 ## Follow-ups

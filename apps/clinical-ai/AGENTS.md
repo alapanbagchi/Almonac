@@ -2,12 +2,12 @@
 
 **Status: not implemented.** `apps/clinical-ai` has no `pyproject.toml`, no source and no installed FastAPI version. Everything here is the intended architecture. When you implement it, pin versions in `pyproject.toml`, read the docs for those versions, and replace any example below that does not match. Do not copy FastAPI tutorials written for Pydantic v1.
 
-This service handles specialised workloads only: clinical NLP, document extraction, model inference and data processing. Elysia remains the primary backend and the only service that talks to hospital databases.
+This service handles specialised workloads only: clinical NLP, document extraction, model inference and data processing. Elysia remains the primary backend and the only service that talks to tenant databases.
 
 ## 1. Boundaries
 
 - Python is **not** a second source of truth. It does not own patients, encounters, orders or any hospital record.
-- It does not connect to hospital databases by default. If a workload ever needs direct access, it requires an ADR and a read-only, purpose-built interface — not a copy of the hospital schema.
+- It does not connect to tenant databases by default. If a workload ever needs direct access, it requires an ADR and a read-only, purpose-built interface — not a copy of the tenant schema.
 - It does not access the terminology database directly; terminology lookups go through the API.
 - Elysia authenticates and authorises the original user request, then calls this service with the minimum data needed: the text, the document, or the identifiers required for the task. Do not send an entire patient record because it is convenient.
 - The browser does not call this service directly. Calls are service-to-service.

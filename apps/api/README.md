@@ -1,9 +1,10 @@
 # Almonac API
 
 Elysia 2 service on Bun. It owns the Control, Hospital and Terminology domains.
-The control database foundation is implemented: configuration validation, a
-bounded PostgreSQL pool, readiness checks, SQL migrations for the identity,
-control and audit schemas, and a least-privilege runtime role. The schema covers
+The registry foundation is implemented: configuration validation, a bounded
+PostgreSQL pool, readiness checks, SQL migrations for the identity, control and
+audit schemas, a least-privilege runtime role, and provisioning of one
+PostgreSQL database per organisation (ADR-018). The schema covers
 issuer-scoped identities, OIDC session metadata, invitations, organisation and
 hospital tenancy, scoped roles and templates, membership history, break-glass
 review and a catalogued append-only audit log.
@@ -24,23 +25,26 @@ The admin plane is implemented at `/v1/admin`: organisation provisioning through
 the Zitadel management API, hospital and domain management, staff invitations
 and acceptance, membership and role changes, and a paginated audit read.
 Invitations bind to the signed-in subject. An existing user accepts an
-invitation explicitly; a new user accepts it through the initialization login.
-Tenant resolution and permission guards on clinical domain routes, hospital
-databases and domain features are not implemented.
+invitation explicitly; a new user accepts it through the invitation
+registration screen.
+Tenant resolution, permission guards on clinical domain routes, tenant database
+schemas and hospital domain features are not implemented.
 
 ## Run
 
-Requires Bun (developed on 1.4.2) and PostgreSQL 17 for the control database.
+Requires Bun (developed on 1.4.2), PostgreSQL 17 for the registry, and a login
+that can `CREATE DATABASE` for tenant provisioning.
 
 ```bash
 bun install
-cp .env.example .env    # set DATABASE_URL, TEST_DATABASE_URL and the auth values
+cp .env.example .env    # set DATABASE_URL, TEST_DATABASE_URL, DATABASE_PROVISION_URL and the auth values
 bun run db:migrate
+bun run db:tenants      # provision databases for organisations created before 019
 bun run dev             # http://localhost:3001, watch mode
 bun run start           # no watch
 ```
 
-The local stack in `infrastructure/local/` provides a control database on
+The local stack in `infrastructure/local/` provides the registry database on
 `127.0.0.1:5433`. `PORT` defaults to `3001`.
 
 Authentication needs the Zitadel issuer, client ID, client secret, redirect URI
@@ -100,7 +104,7 @@ production data.
 | GET/POST | `/v1/admin/organisations/:organisationId/invitations` | List or create invitations |
 | POST/DELETE | `/v1/admin/invitations/:invitationId/resend` / delete | Resend or revoke a pending invitation |
 | POST | `/v1/admin/invitations/accept` | Accept an invitation for the signed-in subject |
-| POST | `/v1/onboarding/organisation` | Create the signed-in user's first organisation and become its org admin |
+| POST | `/v1/onboarding/organisation` | Create the signed-in user's first organisation and become its superadmin |
 | GET | `/v1/admin/organisations/:organisationId/audit` | Paginated organisation or hospital audit read |
 | GET | `/openapi` | Scalar API reference |
 | GET | `/openapi/json` | OpenAPI 3.1 document |
@@ -122,7 +126,7 @@ callback URL that the browser follows through the existing web callback route.
 
 The API never reads cookies: the web app sends
 `Authorization: Bearer <session token>`. A session token is returned only by
-the callback response and is stored as a hash in the control database. An
+the callback response and is stored as a hash in the registry database. An
 account with MFA enabled returns `MFA_REQUIRED` (403) because challenge
 screens are not implemented.
 
@@ -130,7 +134,7 @@ The idle timeout is 15 minutes and the absolute lifetime is 8 hours. The
 cookie uses the absolute expiry. A step-up keeps the same absolute expiry and
 rotates the token, so the previous token stops working immediately.
 
-The unauthenticated auth routes are rate limited in the control database, so
+The unauthenticated auth routes are rate limited in the registry database, so
 every API replica shares one budget. A client address gets 30 login attempts,
 30 callbacks and 10 step-ups per minute. Register allows 5, email verification
 10 and password login 10 attempts per minute. A rejected call returns 429
@@ -176,9 +180,16 @@ Migrations are plain SQL files in `migrations/`, applied by
 shared environment; add a new one.
 
 ```bash
-bun run db:migrate       # apply pending migrations
+bun run db:migrate       # apply pending registry migrations
 bun run db:migrate:down  # roll back one migration
+bun run db:tenants       # create pending organisation databases
 ```
+
+Migration `019` records each organisation database in
+`control.organisation_database`. Creating a database is not transaction-safe, so
+the SQL migration marks existing organisations pending and `db:tenants`
+provisions them. Organisation creation provisions the database in the same
+provisioning flow, using `DATABASE_PROVISION_URL`.
 
 The scripts load `apps/api/.env`. In deployment, run the CLI with
 `DATABASE_URL` supplied by the environment.

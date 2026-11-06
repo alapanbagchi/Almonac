@@ -7,6 +7,7 @@ import { createMembershipRepository } from '../../repositories/membership-reposi
 import { createAppUserRepository } from '../../repositories/app-user-repository'
 import { createOrganisationRepository } from '../../repositories/organisation-repository'
 import type { OrganisationIdentity } from '../admin/dependencies'
+import type { OrganisationDatabaseProvisioner } from '../../db/organisation-database'
 import { provisionOrganisation } from '../admin/organisations/provision'
 import type { OrganisationStatus } from '../../repositories/organisation-repository'
 import { RESERVED_ORGANISATION_SLUGS } from '../../shared/organisation-slug'
@@ -16,6 +17,7 @@ export interface OnboardingDependencies {
   readonly transaction: TransactionRunner
   readonly audit: AuditSink
   readonly organisationIdentity: OrganisationIdentity
+  readonly organisationDatabase: OrganisationDatabaseProvisioner
 }
 
 export interface OnboardingInput {
@@ -62,7 +64,9 @@ export async function createOnboarding(
   const { organisation, roles } = await provisionOrganisation(dependencies, context, {
     name,
     slug,
-    roleTemplates: ['superadmin'],
+    // Same catalogue as an additional organisation.
+    roleTemplates: ['superadmin', 'org_admin', 'hospital_admin', 'clinician', 'auditor'],
+    createdByUserId: userId,
   })
   const roleId = roles.get('superadmin')
   if (roleId === undefined) throw new Error('organisation role template did not return a role')

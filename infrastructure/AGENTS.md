@@ -1,6 +1,6 @@
 # Almonac Infrastructure
 
-**Status: partially implemented.** `infrastructure/local/compose.yaml` runs a development-only stack (proxy, Zitadel API, login UI, PostgreSQL and a separate control PostgreSQL) on 127.0.0.1. It creates the first Zitadel instance and an administrator. It does not create an Almonac project, OIDC application or users. Email uses an external SMTP relay that the operator configures; the stack runs no mail catcher. The control database has the P1 `identity`, `control` and `audit` migrations and the least-privilege `almonac_app` runtime role; hospital and terminology databases do not exist. There is no Dockerfile, Terraform configuration or CI deployment pipeline yet, and no cloud provider has been chosen. Treat every service definition below other than the local stack as a target to implement, not a description of what exists.
+**Status: partially implemented.** `infrastructure/local/compose.yaml` runs a development-only stack: the Zitadel API, its own PostgreSQL and a separate registry PostgreSQL, all bound to 127.0.0.1. It creates the first Zitadel instance and an administrator, but no Almonac project, OIDC application or users. Email uses an external SMTP relay that the operator configures; the stack runs no mail catcher. The registry database has the `identity`, `control` and `audit` migrations and the least-privilege `almonac_app` runtime role. Organisation databases are provisioned per organisation; tenant tables and the terminology database do not exist. There is no Dockerfile, Terraform configuration or CI deployment pipeline yet, and no cloud provider has been chosen. Treat every service definition below other than the local stack as a target to implement, not a description of what exists.
 
 The Next.js app in `apps/web/` and the local identity stack run on a developer machine. Nothing is deployed.
 
@@ -35,8 +35,8 @@ No environment shares credentials, buckets, databases or encryption keys with an
 
 Compose is for local development and CI, not production:
 
-- The local stack is `infrastructure/local/compose.yaml`: Zitadel, its login UI, PostgreSQL for Zitadel, a separate control PostgreSQL and a development proxy. It is synthetic and binds to 127.0.0.1. It sends no mail itself; the API and Zitadel each use a real relay, documented in `infrastructure/local/README.md`. Its README documents the required values, the control database and the start and reset steps.
-- PostgreSQL services for one demo hospital and terminology are still target state; add them as separate services with separate volumes and no shared runtime role.
+- The local stack is `infrastructure/local/compose.yaml`: the Zitadel API, its PostgreSQL and a separate registry PostgreSQL. No login UI and no proxy run; sign-in is first-party. It is synthetic and binds to 127.0.0.1. It sends no mail itself; the API and Zitadel each use a real relay, documented in `infrastructure/local/README.md`. Its README documents the required values, the registry database and the start and reset steps.
+- A terminology database and tenant database tables are still target state; add them as separate services with separate volumes and no shared runtime role.
 - A local object store (S3-compatible) for document uploads instead of writing to a developer's disk inside the container is still target state.
 - Do not bake secrets into images or committed files. Leave secret values blank in the example env file and document how to generate them.
 - After the developer sets the required values, `docker compose up` must give a working stack from a clean clone. If it needs manual SQL, that is a bug in the seed script.
@@ -47,10 +47,10 @@ Compose is for local development and CI, not production:
 - Managed PostgreSQL, not a database on the application host.
 - Private network only: no public IP, no `0.0.0.0/0` ingress, security groups limited to the application subnets.
 - TLS required for every connection (`sslmode=verify-full` with a pinned CA), including service-to-service.
-- Each application environment gets its own database instance or cluster for control and terminology; hospital databases may share an instance but each keeps its own database, role and pool (see ADR-002).
+- Each application environment gets its own database instance or cluster for control and terminology. Tenant databases (one per organisation) may share the cluster, but each keeps its own database and pool, with a separate role as the target credential model (see ADR-018).
 - Database roles: separate roles for migrations (DDL) and runtime (DML). The runtime role is not the owner and cannot create roles or databases.
 - `pg_hba`/network policy allows only the API, worker and migration job — not the public internet, not developer laptops (use a bastion or a scoped tunnel).
-- Connection limits are set per service and per hospital pool so one tenant cannot exhaust the cluster.
+- Connection limits are set per service and per organisation pool so one tenant cannot exhaust the cluster.
 - `pg_stat_statements`, slow-query logging and connection-count alarms are enabled.
 
 ## 5. Secrets
@@ -65,7 +65,7 @@ Compose is for local development and CI, not production:
 ## 6. Encryption and keys
 
 - TLS 1.2+ in transit, encryption at rest for databases, volumes, backups and object storage.
-- Application-level encryption for the most sensitive fields (national identifiers, free-text notes where required) using a KMS-managed key; envelope encryption with a data key per record or per hospital.
+- Application-level encryption for the most sensitive fields (national identifiers, free-text notes where required) using a KMS-managed key; envelope encryption with a data key per record or per organisation.
 - Keys are per environment. Production keys are not accessible to developers or staging.
 - Key rotation is planned and tested; rotating a key must not require re-encrypting every row synchronously.
 - Do not invent a custom cipher. Use the platform KMS and a vetted library.

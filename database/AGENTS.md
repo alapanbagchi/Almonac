@@ -1,24 +1,24 @@
 # Almonac Database — PostgreSQL
 
-**Status: not implemented.** No PostgreSQL schema, migration directory or seed file exists in this repository, and no database is running. The persistence stack is decided (ADR-008): `pg` (node-postgres) with SQL migrations via `node-pg-migrate`, and **no ORM**. The rules below define the target; every concrete API reference must be checked against the version actually installed before it is used.
+**Status: control schema implemented; tenant schema not implemented.** The control, identity and audit schemas live in `apps/api/migrations`. One PostgreSQL database is provisioned per organisation, but no tenant tables exist yet. The persistence stack is decided (ADR-008): `pg` (node-postgres) with SQL migrations via `node-pg-migrate`, and **no ORM**. Every concrete API reference must be checked against the version actually installed before it is used.
 
 ## 1. Three kinds of database
 
 | Database | Contents | Access |
 | --- | --- | --- |
-| Control DB | Global users, organisations, hospitals, memberships, invitations, roles, permissions, tenant registry, provisioning state | API control domain; provisioning |
-| Hospital DB (one per hospital) | Patients, identifiers, practitioners, departments, appointments, encounters, diagnoses, observations, allergies, medications, orders, notes, procedures, documents, billing, local formulary | API hospital domain, scoped to that hospital only |
+| Registry DB (control plane) | Global users, organisations, hospitals, memberships, invitations, roles, permissions, the organisation database registry and provisioning state | API control domain; provisioning |
+| Tenant DB (one per organisation) | Patients, identifiers, practitioners, departments, appointments, encounters, diagnoses, observations, allergies, medications, orders, notes, procedures, documents, billing, local formulary | API tenant domain, scoped to one organisation and one hospital at a time |
 | Terminology DB | RxNorm, SNOMED CT, LOINC, ICD, concepts, ingredients, dose forms, routes, relationships, mappings, versions, provenance | API terminology domain; imports |
 
 Hard boundaries:
 
-- The control DB contains **no** clinical patient records. Not "a little" patient data for convenience — none.
-- A hospital DB contains no users from other hospitals and no global membership tables.
-- The terminology DB never references hospital patient data, and terminology queries never join a hospital DB.
+- The registry DB contains **no** clinical patient records. Not "a little" patient data for convenience — none.
+- A tenant DB contains no users, memberships or roles, and no rows from another organisation.
+- The terminology DB never references patient data, and terminology queries never join a tenant DB.
 - Cross-database joins are impossible by design. Resolve across them in the API, explicitly, with authorisation at each step.
 - Do not create a global patient table, a global patient index or a cross-hospital search without an approved ADR.
 
-Separate databases in one PostgreSQL cluster share a cluster superuser, backup process, network path and failure domain. That is logical isolation, not infrastructure isolation. Do not describe it as full isolation; see ADR-002.
+Separate databases in one PostgreSQL cluster share a cluster superuser, backup process, network path and failure domain. That is logical isolation, not infrastructure isolation. Do not describe it as full isolation; see ADR-018.
 
 ## 2. Naming and structure
 
@@ -66,25 +66,25 @@ Separate databases in one PostgreSQL cluster share a cluster superuser, backup p
 
 Decided in ADR-008. There is no ORM and no generated client; SQL is written by hand in repositories.
 
-- One migration directory per plane: `db/control/migrations`, `db/hospital/migrations`, `db/terminology/migrations`. Never one combined migration set.
+- One migration directory per plane: `db/control/migrations`, `db/tenant/migrations`, `db/terminology/migrations`. Never one combined migration set.
 - Every query is parameterised (`$1`, `$2`, …). String concatenation of SQL is a defect, including for identifiers — use `pg-format` only for reviewed identifier interpolation, never for values.
 - Repositories declare a row type per query and map it to a domain type. A column rename must be caught by a test, since the compiler will not catch it.
-- One pool per database per process, created once and reused; bounds set per hospital. Never a connection per request, never a module-level pool created at import time.
+- One pool per tenant database per process, created once and reused; bounds set per organisation. Never a connection per request, never a module-level pool created at import time.
 - Multi-statement writes use a transaction (`begin`/`commit` via a checked-out client); the transaction never wraps an HTTP call or a model call.
-- Tenant scoping is still required even though the connection is per hospital. The predicate is defence in depth and a code-review signal.
+- Hospital scoping is still required inside the organisation database. The `hospital_id` predicate is defence in depth and a code-review signal.
 - Query helpers may exist but must never hide the tenant predicate or the parameters. If a helper makes `where hospital_id = $1` invisible, it is the wrong abstraction.
 - No dynamic `select *` in application queries: list the columns so schema changes surface in review.
 - `node-pg-migrate` applies the SQL files. Migrations are reviewed, immutable once applied, and never edited to "fix" a production database.
 
-## 7. Hospital migrations
+## 7. Tenant migrations
 
-- Each hospital database tracks its own migration state. A version table records what has been applied, when and by which release.
+- Each organisation database tracks its own migration state. A version table records what has been applied, when and by which release.
 - Apply in order; never skip a migration because "it probably ran".
 - Before a schema change, take a verified backup or rely on a tested PITR window; know the restore time before you start.
 - Verify after: expected schema version, row counts for affected tables, constraint presence, and a smoke query.
 - Rollback is not assumed. Many migrations are forward-only; write them so a failed deploy can be corrected forward. If a rollback script exists, test it.
-- Success on one hospital is not global success. Report per-hospital status, and never mark a release complete while any hospital is behind.
-- Run the same migration against a staging hospital first, and against a disposable database with production-shaped data.
+- Success on one organisation is not global success. Report per-organisation status, and never mark a release complete while any organisation is behind.
+- Run the same migration against a staging organisation first, and against a disposable database with production-shaped data.
 
 ## 8. Data lifecycle
 
@@ -106,5 +106,5 @@ Every schema change answers:
 4. What happens on delete, and is that what clinical safety requires?
 5. Does it store PHI, and is every copy justified?
 6. Does it capture terminology source/version where codes are stored?
-7. How does it migrate across every hospital, and what is the rollback story?
+7. How does it migrate across every organisation, and what is the rollback story?
 8. Is the index set justified by real queries?

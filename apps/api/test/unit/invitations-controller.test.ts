@@ -15,6 +15,7 @@ import type { AuditEvent } from '../../src/shared/audit-writer'
 import type { DatabaseQuery } from '../../src/db/pool'
 import { AppError, forbidden } from '../../src/shared/errors'
 import { FakeDatabase, NOW } from './auth-fixtures'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 
 const ORGANISATION_ID = '22222222-2222-4222-8222-222222222222'
 
@@ -88,6 +89,7 @@ function dependencies(db: DatabaseQuery, authorize: AdminDependencies['authorize
         throw new Error('the identity provider must not be reached')
       },
     },
+    organisationDatabase: fakeOrganisationDatabase(),
     authorize,
     permissions: async () => [],
     isPlatformAdmin: async () => false,
@@ -148,6 +150,7 @@ describe('creating an invitation for an unknown email', () => {
       zitadel_org_id: null,
       name: 'General Hospital',
       slug: 'general-hospital',
+      created_by_user_id: null,
       status: 'active',
       provisioned_at: NOW,
       created_at: NOW,

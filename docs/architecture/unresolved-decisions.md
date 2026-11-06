@@ -15,7 +15,7 @@ Status values: `open` (no decision), `blocked` (waiting for an external party, f
 | U-07 | Authentication provider: build or buy | resolved (ADR-010) | - |
 | U-08 | Session store: PostgreSQL or Redis | resolved (ADR-012) | - |
 | U-09 | Tenancy hierarchy: organisation or hospital | resolved (ADR-011) | - |
-| U-10 | Migration tool and rollout across hospital databases | tool resolved (ADR-008). Fleet rollout open. | First migration |
+| U-10 | Migration tool and rollout across organisation databases | tool resolved (ADR-008). Fleet rollout open. | First migration |
 | U-11 | Vocabulary licensing (SNOMED CT, RxNorm, ICD-10) | blocked (legal and commercial) | Before terminology import |
 | U-12 | Audit log storage and tamper evidence | open (control table implemented, ADR-014; retention and external tamper evidence open) | Before clinical data |
 | U-13 | Clinical AI provider and processing agreement | blocked (legal) | Before real PHI goes to a model |
@@ -57,15 +57,15 @@ Zitadel, self-hosted, owns credentials, MFA, passkeys, reset and the hosted logi
 
 ## U-08 - Session store (resolved by ADR-012)
 
-Opaque sessions live in the control PostgreSQL database (`identity.web_session`). Almonac does not add Redis. Touch throttling bounds the write rate, and the session table is indexed by token hash. See `docs/architecture/decisions/012-api-owned-oidc-sessions.md`.
+Opaque sessions live in the registry PostgreSQL database (`identity.web_session`). Almonac does not add Redis. Touch throttling bounds the write rate, and the session table is indexed by token hash. See `docs/architecture/decisions/012-api-owned-oidc-sessions.md`.
 
 ## U-09 - Tenancy hierarchy (resolved by ADR-011)
 
-An organisation owns hospitals. The hospital is the clinical and data boundary. A user has one global identity and can hold memberships at hospitals in any organisation, including cross-organisation locums. Organisation ownership never grants clinical access. See `docs/architecture/decisions/011-organisation-hospital-tenancy.md`.
+An organisation owns hospitals and is the storage tenant (ADR-018). The hospital is the clinical and authorisation scope inside the organisation database. A user has one global identity and can hold memberships at hospitals in any organisation, including cross-organisation locums. Organisation ownership never grants clinical access. See `docs/architecture/decisions/011-organisation-hospital-tenancy.md`.
 
 ## U-10 - Migrations (tool resolved by ADR-008. Rollout open.)
 
-`node-pg-migrate` applies SQL files, with one directory for each plane. Open questions: how to apply migrations to every hospital database, how to recover a partly migrated fleet and how to detect drift.
+`node-pg-migrate` applies SQL files, with one directory for each plane. Open questions: how to apply migrations to every organisation database, how to recover a partly migrated fleet and how to detect drift.
 
 ## U-11 - Terminology licensing
 
@@ -75,7 +75,7 @@ SNOMED CT needs an affiliate licence and has country-specific release rules. RxN
 
 This entry covers where audit records live (the same database, a separate append-only store or an external sink), how to achieve tamper evidence, who can query them and how long to retain them. Audit is mandatory for clinical actions. The storage decision is open.
 
-Starting point: `audit.event` in the control database is append-only (ADR-014). Triggers reject UPDATE, DELETE and TRUNCATE. The runtime role can only select from and insert into the table, and cannot change the event time. The API writes this table, including denials. This is not a final tamper-evidence or retention design. An external sink, hash chaining, partition retention and a retention policy remain open (U-06).
+Starting point: `audit.event` in the registry database is append-only (ADR-014). Triggers reject UPDATE, DELETE and TRUNCATE. The runtime role can only select from and insert into the table, and cannot change the event time. The API writes this table, including denials. This is not a final tamper-evidence or retention design. An external sink, hash chaining, partition retention and a retention policy remain open (U-06).
 
 ## U-13 - Clinical AI
 

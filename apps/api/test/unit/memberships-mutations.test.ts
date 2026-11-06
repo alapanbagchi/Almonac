@@ -7,6 +7,7 @@ import { revokeMembership } from '../../src/controllers/admin/memberships/revoke
 import { revokeRole } from '../../src/controllers/admin/memberships/revoke-role'
 import { suspendMembership } from '../../src/controllers/admin/memberships/suspend-membership'
 import { withTransaction } from '../../src/db/pool'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 import type { AdminRequestContext } from '../../src/guards/admin-context'
 import type { AppUser } from '../../src/repositories/app-user-repository'
 import { AppError, forbidden } from '../../src/shared/errors'
@@ -151,6 +152,7 @@ function setup(
         throw new Error('the identity provider must not be called')
       },
     },
+    organisationDatabase: fakeOrganisationDatabase(),
   }
 
   return {

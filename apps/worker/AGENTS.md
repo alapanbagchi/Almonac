@@ -33,7 +33,7 @@ Each job declares:
 | `type` | Stable string, namespaced (`hospital.export.patients`), never renamed silently |
 | `version` | Integer; bump when the payload shape changes, handle old and new during rollout |
 | `payload` | Validated by a schema at enqueue **and** dequeue; no unvalidated JSON |
-| `tenant` | Hospital ID plus the enqueuing actor — a reference, not a credential |
+| `tenant` | Organisation ID, hospital ID where clinical, plus the enqueuing actor — a reference, not a credential |
 | `idempotencyKey` | Stable per logical operation; required for anything that mutates or sends |
 | `attempt`, `maxAttempts`, `createdAt` | Managed by the runtime, not the handler |
 
@@ -41,23 +41,23 @@ A handler signature is `(job, ctx) => Promise<Result>` where `ctx` carries a res
 
 ## 3. Tenant context
 
-Every hospital-specific job carries a trusted tenant reference, but **a queue payload is not authorisation**. A malicious or buggy producer can enqueue any hospital ID.
+Every organisation-specific job carries a trusted tenant reference, but **a queue payload is not authorisation**. A malicious or buggy producer can enqueue any organisation or hospital ID.
 
-Before touching hospital data the handler must:
+Before touching tenant data the handler must:
 
-1. Load the hospital from the control registry.
-2. Confirm it exists and is active (not suspended, not deprovisioned).
+1. Load the organisation and, for clinical work, the hospital from the control registry.
+2. Confirm both exist and are active (not suspended, not deprovisioned).
 3. For actor-scoped jobs, confirm the actor still has an active membership and the required permission at execution time — not just at enqueue time.
-4. Resolve the hospital's own pool and credentials through the same tenant resolver the API uses.
+4. Resolve the organisation's own pool and credentials through the same resolver the API uses. The connection selects the database; the query still scopes `hospital_id`.
 
 Revoked access must stop a queued job. A job enqueued yesterday by a user removed today must fail closed, with an audit event, not "finish what it started".
 
-Never process a job with a missing, unknown or ambiguous tenant. Never fall back to a default hospital. Never let a payload select a database name or connection string.
+Never process a job with a missing, unknown or ambiguous organisation. Never fall back to a default organisation or hospital. Never let a payload select a database name or connection string.
 
 ## 4. Database access
 
-- Same rules as `apps/api`: one pool per hospital, credentials scoped to that database, no cross-tenant joins, no privileged superuser connection.
-- A worker process may hold pools for many hospitals; bound the total and per-hospital connections, and evict idle pools. Concurrency limits must account for pool size, not just CPU.
+- Same rules as `apps/api`: one pool per organisation, credentials scoped to that database, no cross-tenant joins, no privileged superuser connection.
+- A worker process may hold pools for many organisations; bound the total and per-organisation connections, and evict idle pools. Concurrency limits must account for pool size, not just CPU.
 - One transaction per unit of work. Do not hold a transaction open across an HTTP call, a model call or a queue publish.
 - Long jobs process in batches with checkpoints, so a crash resumes rather than restarts from zero.
 - Migrations are not run by the worker at boot. Provisioning/ops owns schema changes; a worker starting against an older schema must fail clearly.
@@ -100,7 +100,7 @@ Never process a job with a missing, unknown or ambiguous tenant. Never fall back
 
 - Handler unit tests with a fake repository and fake clock: success, retryable failure, permanent failure, duplicate delivery.
 - Idempotency test: run the same job twice, assert one effect.
-- Tenant tests: unknown hospital, suspended hospital, revoked membership, mismatched hospital ID in the payload — each must fail closed with no data access.
+- Tenant tests: unknown organisation, unknown hospital, suspended organisation or hospital, revoked membership, mismatched organisation or hospital ID in the payload — each must fail closed with no data access.
 - Integration test against real PostgreSQL with migrations applied, including the unique constraints that back idempotency.
 - Timeout/abort test: a slow dependency does not hang the worker.
 - Failure-recovery test: kill mid-job, restart, assert no duplicate effect and no partial artifact.

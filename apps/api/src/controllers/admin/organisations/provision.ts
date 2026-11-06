@@ -3,7 +3,9 @@ import type { AdminDependencies } from '../dependencies'
 import type { AdminRequestContext } from '../../../guards/admin-context'
 import type { DatabaseQuery } from '../../../db/pool'
 import { createMembershipRepository } from '../../../repositories/membership-repository'
+import { createOrganisationDatabaseRepository } from '../../../repositories/organisation-database-repository'
 import { recordAdminChange } from '../../../shared/change-log'
+import { conflict, unavailable } from '../../../shared/errors'
 import { NO_METRICS } from '../../../shared/metrics'
 import {
   createOrganisationRepository,
@@ -14,6 +16,8 @@ export interface ProvisionOrganisationInput {
   readonly name: string
   readonly slug: string
   readonly roleTemplates: readonly string[]
+  /** The member creating the organisation. Only they may retry its provisioning. */
+  readonly createdByUserId: string
   /** The creator becomes an organisation superadmin in the same transaction. */
   readonly ownerUserId?: string
 }
@@ -26,14 +30,14 @@ export interface ProvisionedOrganisation {
 
 type ProvisionDependencies = Pick<
   AdminDependencies,
-  'transaction' | 'audit' | 'organisationIdentity' | 'metrics'
+  'transaction' | 'audit' | 'organisationIdentity' | 'organisationDatabase' | 'metrics'
 >
 
 /**
- * Provision an organisation: local row, role catalogue, then the identity
- * provider, all inside one advisory-locked transaction. A provider failure is
- * audited and committed, so the pending row can be retried; the error is then
- * rethrown after the commit.
+ * Provision an organisation: local row, role catalogue, tenant database, then
+ * the identity provider, all inside one advisory-locked transaction. A failure
+ * is audited and committed, so the pending row can be retried by its creator;
+ * the error is then rethrown after the commit.
  */
 export async function provisionOrganisation(
   d: ProvisionDependencies,
@@ -45,12 +49,30 @@ export async function provisionOrganisation(
     const organisations = createOrganisationRepository(db)
     await organisations.lockSlug(input.slug)
     const existing = await organisations.findBySlug(input.slug)
-    const organisation = existing ?? (await organisations.createPending(input.name, input.slug))
+    // A failed provisioning leaves a pending organisation behind. Only its
+    // creator may retry it; an unowned legacy row cannot be adopted.
+    if (existing !== null && existing.createdByUserId !== input.createdByUserId) {
+      throw conflict('An organisation with this address already exists.')
+    }
+    const organisation =
+      existing ??
+      (await organisations.createPending(input.name, input.slug, input.createdByUserId))
     const roles = await organisations.instantiateRoleTemplates(organisation.id, input.roleTemplates)
 
     if (organisation.status === 'active') {
       return { organisation, roles, provisioned: false }
     }
+
+    // Register the database before creating it, so a retry can find the name.
+    const databases = createOrganisationDatabaseRepository(db)
+    await databases.ensure(organisation.id)
+    try {
+      await d.organisationDatabase.provision(organisation.id)
+    } catch {
+      await recordProvisioningFailure(d, context, organisation, db)
+      return { error: unavailable('The organisation database could not be provisioned.') }
+    }
+    await databases.markProvisioned(organisation.id, new Date())
 
     let zitadelOrgId: string
     try {

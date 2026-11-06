@@ -5,7 +5,7 @@ description: Use when reviewing multi-tenant isolation in Almonac — before mer
 
 # Tenant isolation review
 
-Almonac is multi-tenant per hospital. One hospital must never read, infer or affect another hospital's data. Isolation is a property of the whole request path, not of a `where` clause, so this review follows data from the request to the response and back.
+Almonac is multi-tenant per organisation, with hospitals as scopes inside the tenant. One organisation must never read, infer or affect another organisation's data; inside one organisation, one hospital must never read or affect another hospital's data. Isolation is a property of the whole request path, not of a `where` clause, so this review follows data from the request to the response and back.
 
 This skill produces a review report. It does not silently fix everything it finds — separate confirmed violations (fix now) from hardening suggestions.
 
@@ -62,7 +62,8 @@ For each route and each operation:
 
 Open every repository function touching tenant data and verify:
 
-- The tenant predicate is present and parameterised: `where hospital_id = $1`.
+- The connection is bound to the organisation database (ADR-018). A request must never switch database from a path, query or body value.
+- The hospital predicate is present and parameterised: `where hospital_id = $1`. The database boundary does not replace it.
 - The predicate is applied in the same statement that fetches the row, not in a post-filter in JavaScript.
 - Joins cannot reintroduce another hospital: a joined table either carries the same hospital key or is a global reference table.
 - `update`/`delete` include the tenant predicate too — an `update ... where id = $1` is a cross-tenant write.

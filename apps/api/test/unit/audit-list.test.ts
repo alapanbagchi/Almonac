@@ -5,6 +5,7 @@ import { parseAuditCursor } from '../../src/controllers/admin/audit/cursor'
 import { auditResponse, listAudit } from '../../src/controllers/admin/audit/list-audit'
 import type { AdminRequestContext } from '../../src/guards/admin-context'
 import { withTransaction } from '../../src/db/pool'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 import type { AppUser } from '../../src/repositories/app-user-repository'
 import type { AuditEntry } from '../../src/repositories/audit-repository'
 import { AppError, forbidden } from '../../src/shared/errors'
@@ -116,6 +117,7 @@ describe('audit list authorisation', () => {
           throw new Error('the identity provider must not be reached')
         },
       },
+      organisationDatabase: fakeOrganisationDatabase(),
       async authorize(_actorId, _permission, requested) {
         target.organisationId = requested.organisationId
         target.hospitalId = requested.hospitalId

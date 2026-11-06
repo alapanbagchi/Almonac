@@ -2,10 +2,10 @@ import { Pool } from 'pg'
 import { safeName } from '../shared/log'
 import { booleanField, integerField, isEmpty, rowRecord, stringField } from './rows'
 
-/** ADR-002: a bounded control pool, five connections per API replica. */
+/** ADR-018: one bounded registry pool, five connections per API replica. */
 export const CONTROL_POOL_MAX = 5
 export const CONTROL_RUNTIME_ROLE = 'almonac_app'
-export const CONTROL_SCHEMA_VERSION = 13
+export const CONTROL_SCHEMA_VERSION = 15
 export const CONTROL_CONNECTION_TIMEOUT_MS = 5_000
 export const CONTROL_IDLE_TIMEOUT_MS = 30_000
 export const CONTROL_STATEMENT_TIMEOUT_MS = 10_000

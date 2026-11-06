@@ -9,6 +9,7 @@ import {
   type OnboardingDependencies,
 } from '../../src/controllers/onboarding/create-onboarding'
 import { withTransaction } from '../../src/db/pool'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 
 const USER_ID = '44444444-4444-4444-8444-444444444444'
 const ORG_ID = '22222222-2222-4222-8222-222222222222'
@@ -65,6 +66,7 @@ function organisationRow(status: 'pending' | 'active') {
     zitadel_org_id: status === 'active' ? 'zitadel-org-1' : null,
     name: 'Clinic One',
     slug: 'clinic-one',
+    created_by_user_id: null,
     status,
     provisioned_at: status === 'active' ? NOW : null,
     created_at: NOW,
@@ -91,6 +93,7 @@ function harness(respond: (text: string) => readonly unknown[]) {
     transaction: (run) => withTransaction(pool, run),
     audit,
     organisationIdentity,
+    organisationDatabase: fakeOrganisationDatabase(),
   }
   return { dependencies, calls, identityCalls, auditWrites }
 }
@@ -98,6 +101,12 @@ function harness(respond: (text: string) => readonly unknown[]) {
 function standardResponses(text: string): readonly unknown[] {
   if (text.includes('pg_advisory_xact_lock')) return []
   if (text.includes('from control.organisation') && text.includes('where slug =')) return []
+  if (text.includes('insert into control.organisation_database')) {
+    return [{ organisation_id: ORG_ID, database_name: 'almonac_org_' + ORG_ID.replaceAll('-', ''), provisioned_at: null }]
+  }
+  if (text.includes('update control.organisation_database')) {
+    return [{ organisation_id: ORG_ID, database_name: 'almonac_org_' + ORG_ID.replaceAll('-', ''), provisioned_at: NOW }]
+  }
   if (text.includes('insert into control.organisation')) return [organisationRow('pending')]
   if (text.includes('instantiate_role_template')) return [{ role_id: ROLE_ID }]
   if (text.includes('update control.organisation')) return [organisationRow('active')]

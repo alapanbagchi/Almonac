@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { Elysia } from 'elysia'
 import type { AdminDependencies } from '../../src/controllers/admin/dependencies'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 import { adminContextOf, adminGuard } from '../../src/guards/admin-context'
 import type { AppUser } from '../../src/repositories/app-user-repository'
 import type { WebSession } from '../../src/repositories/session-repository'
@@ -59,6 +60,7 @@ const dependencies: AdminDependencies = {
       throw new Error('the identity provider must not be called')
     },
   },
+  organisationDatabase: fakeOrganisationDatabase(),
 }
 
 /** A route registered after the guard, the way every slice router mounts it. */

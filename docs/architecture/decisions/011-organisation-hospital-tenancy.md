@@ -1,13 +1,13 @@
 # ADR-011: Organisation and hospital tenancy
 
-- **Status:** Accepted
+- **Status:** Accepted. The storage boundary is amended by ADR-018.
 - **Date:** 2026-11-03
 - **Deciders:** Backend, Security, Product
-- **Related:** ADR-001, ADR-002, ADR-004, ADR-010, U-09
+- **Related:** ADR-001, ADR-002, ADR-004, ADR-010, ADR-018, U-09
 
 ## Context
 
-Almonac serves organisations that own hospitals. A hospital owns clinical data and has its own database (ADR-002). An organisation contracts with Almonac, employs administrators and can own several hospitals.
+Almonac serves organisations that own hospitals. An organisation is the tenant and owns one database (ADR-018). A hospital is a clinical and authorisation scope inside that database. An organisation contracts with Almonac, employs administrators and can own several hospitals.
 
 Staff do not always follow this boundary:
 
@@ -25,7 +25,7 @@ ADR-001 rejected one database per hospital for all data, including users. That m
 ### Model
 
 - An **organisation** owns zero or more hospitals. It is the commercial and administrative boundary. It owns branding, contracts and organisation-level administrators.
-- A **hospital** is the clinical and data boundary. It has one database (ADR-002), its own credentials, its own migration state and its own audit stream.
+- A **hospital** is the clinical and authorisation boundary. Its rows carry `hospital_id` inside the organisation database (ADR-018), and its audit stream is scoped the same way.
 - A **user** is one global identity. One person has exactly one `app_user` row and one Zitadel user in one home organisation.
 - A **membership** connects a user to a hospital or to an organisation. It has a status and one or more roles. Membership, not the Zitadel organisation, is the source of access.
 - A user can hold memberships in hospitals that belong to any organisation. A cross-organisation locum is a normal case.
@@ -62,7 +62,7 @@ Positive:
 - One person, one identity, many hospitals. Cross-organisation locums work without duplicate accounts or shared credentials.
 - Clinical authorisation is explicit and local. Organisation ownership never becomes clinical access without a membership.
 - A hospital can move between organisations, or an organisation can be renamed, without changes to identity.
-- The data boundary (one database per hospital) matches the authorisation boundary.
+- The organisation database is the storage boundary; hospital authorisation stays explicit inside it.
 
 Negative:
 

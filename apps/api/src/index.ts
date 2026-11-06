@@ -22,6 +22,7 @@ import {
   withTransaction,
   type TransactionRunner,
 } from './db/pool'
+import { createOrganisationDatabaseProvisioner } from './db/organisation-database'
 import { MAX_BODY_BYTES } from './plugins/security'
 import { createAppUserRepository } from './repositories/app-user-repository'
 import { createAuthorizationRepository } from './repositories/authorization-repository'
@@ -100,6 +101,9 @@ const sessions = sessionServiceOf(auth)
 const organisationIdentity: OrganisationIdentity = {
   create: (name) => zitadel.createOrganisation(name),
 }
+const organisationDatabase = createOrganisationDatabaseProvisioner({
+  adminUrl: config.databaseProvisionUrl,
+})
 
 const admin: AdminDependencies = {
   db: pool,
@@ -111,6 +115,7 @@ const admin: AdminDependencies = {
   sessions,
   users,
   organisationIdentity,
+  organisationDatabase,
   metrics,
 }
 
@@ -130,7 +135,15 @@ const breakGlassAuthorize = async (
 const app = createApp({
   checkDatabase: () => checkControlDatabase(pool),
   auth,
-  onboarding: { db: pool, transaction, audit, organisationIdentity, sessions, users },
+  onboarding: {
+    db: pool,
+    transaction,
+    audit,
+    organisationIdentity,
+    organisationDatabase,
+    sessions,
+    users,
+  },
   admin,
   invitations: { ...admin, mailer: createSmtpMailer(smtpOptions) },
   breakGlass: {

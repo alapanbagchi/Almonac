@@ -3,14 +3,14 @@
 - **Status:** Accepted
 - **Date:** 2026-11-03
 - **Deciders:** Architecture, Backend, Database
-- **Related:** ADR-002, ADR-003, `database/AGENTS.md`
+- **Related:** ADR-002, ADR-003, ADR-018, `database/AGENTS.md`
 - **Resolves:** U-02 and the tool choice in U-10
 
 ## Context
 
 ADR-003 chose Elysia, which runs on Bun. The database handbook was written defensively — it described Prisma rules "if adopted" and left the query layer and migration tool undecided — because nothing was installed. The result was documentation that could be read as endorsing an ORM that does not exist, and a runtime question that blocked container and CI decisions.
 
-Three things needed a decision: the API runtime, how the API talks to PostgreSQL, and how schema changes are applied to every hospital database.
+Three things needed a decision: the API runtime, how the API talks to PostgreSQL, and how schema changes are applied to every organisation database.
 
 ## Decision
 
@@ -18,7 +18,7 @@ Three things needed a decision: the API runtime, how the API talks to PostgreSQL
 
 **Persistence: `pg` (node-postgres), no ORM.** Repositories are the only place SQL lives. Queries are parameterised, tenant-filtered, and return rows that the repository maps to domain types explicitly. Compile-time safety comes from TypeScript types declared next to the query plus runtime validation at the module boundary; there is no generated client and no schema-first query builder.
 
-**Migrations: SQL files applied by `node-pg-migrate`.** One migration directory per plane (`control`, `hospital`, `terminology`); the same hospital migration set is applied to every hospital database, tracked per database.
+**Migrations: SQL files applied by `node-pg-migrate`.** One migration directory per plane (`control`, `tenant`, `terminology`); the same tenant migration set is applied to every organisation database, tracked per database.
 
 ## Consequences
 
@@ -38,7 +38,7 @@ Negative:
 
 ## Alternatives considered
 
-- **Prisma.** Strong types and migrations, but a generated client, a second schema language, and per-tenant client/pool plumbing that is awkward for database-per-hospital. Rejected; if adopted later it requires a new ADR.
+- **Prisma.** Strong types and migrations, but a generated client, a second schema language, and per-tenant client/pool plumbing that is awkward for database-per-organisation. Rejected; if adopted later it requires a new ADR.
 - **Drizzle.** SQL-like with types, closer to the chosen model, but adds a query builder and its own migration story while the codebase already assumes raw SQL. Not chosen; can be reconsidered when repositories exist.
 - **Node with `@elysiajs/node`.** Viable and removes the two-runtime split, but gives up Elysia's native performance path. Rejected for the API; the worker may still run on Node if a dependency forces it, and that does not change this ADR for the API.
 

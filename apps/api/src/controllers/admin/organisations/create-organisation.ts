@@ -31,6 +31,7 @@ export async function createOrganisation(
     name: input.name,
     slug: input.slug,
     roleTemplates: ROLE_TEMPLATES,
+    createdByUserId: context.actor.id,
     ownerUserId: context.actor.id,
   })
   if (!provisioned) throw conflict('An organisation with this address already exists.')

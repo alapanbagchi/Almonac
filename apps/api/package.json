@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "db:migrate": "bun --env-file=.env ./node_modules/.bin/node-pg-migrate up",
-    "db:migrate:down": "bun --env-file=.env ./node_modules/.bin/node-pg-migrate down"
+    "db:migrate:down": "bun --env-file=.env ./node_modules/.bin/node-pg-migrate down",
+    "db:tenants": "bun --env-file=.env scripts/provision-tenant-databases.ts"
   },
   "dependencies": {
     "@elysia/openapi": "2.0.0-rc.0",

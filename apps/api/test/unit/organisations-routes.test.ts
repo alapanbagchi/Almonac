@@ -11,6 +11,7 @@ import { errors } from '../../src/plugins/errors'
 import { organisationsRouter } from '../../src/routes/organisations.router'
 import { ZitadelUnavailableError } from '../../src/adapters/zitadel/client'
 import type { Authorize } from '../../src/shared/authorize'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 import { forbidden } from '../../src/shared/errors'
 
 const NOW = new Date('2026-01-01T10:00:00.000Z')
@@ -78,6 +79,7 @@ const pendingRow: Record<string, unknown> = {
   zitadel_org_id: null,
   name: 'General Hospital',
   slug: 'general',
+  created_by_user_id: USER_ID,
   status: 'pending',
   provisioned_at: null,
   created_at: NOW,
@@ -130,6 +132,24 @@ function provisioningDatabase(
     transactional((statement) => {
       if (statement.includes('pg_advisory_xact_lock')) return []
       if (statement.includes('where slug = $1')) return options.existing ?? []
+      if (statement.includes('insert into control.organisation_database')) {
+        return [
+          {
+            organisation_id: ORGANISATION_ID,
+            database_name: 'almonac_org_' + ORGANISATION_ID.replaceAll('-', ''),
+            provisioned_at: null,
+          },
+        ]
+      }
+      if (statement.includes('update control.organisation_database')) {
+        return [
+          {
+            organisation_id: ORGANISATION_ID,
+            database_name: 'almonac_org_' + ORGANISATION_ID.replaceAll('-', ''),
+            provisioned_at: PROVISIONED_AT,
+          },
+        ]
+      }
       if (statement.includes('insert into control.organisation')) {
         if (options.duplicate === true) {
           throw Object.assign(new Error('duplicate key'), { code: '23505' })
@@ -212,6 +232,7 @@ function setup(database: FakeDatabase, overrides: Partial<AdminDependencies> = {
       sessions,
       users,
       organisationIdentity: noProvider,
+      organisationDatabase: fakeOrganisationDatabase(),
       ...overrides,
     },
   }
@@ -378,7 +399,7 @@ describe('POST /v1/admin/organisations', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'UNAVAILABLE' } })
     expect(database.statements).toContain('commit')
     expect(database.statements).not.toContain('rollback')
-    expect(database.statements.some((sql) => sql.includes('update control.organisation'))).toBe(false)
+    expect(database.statements.some((sql) => /update control\.organisation\s/.test(sql))).toBe(false)
     expect(audit.events).toHaveLength(1)
     expect(audit.events[0]).toMatchObject({
       actorUserId: USER_ID,
@@ -402,8 +423,56 @@ describe('POST /v1/admin/organisations', () => {
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ error: { code: 'CONFLICT' } })
     expect(identity.calls).toEqual([])
-    expect(database.statements.some((sql) => sql.includes('update control.organisation'))).toBe(false)
+    expect(database.statements.some((sql) => /update control\.organisation\s/.test(sql))).toBe(false)
     expect(audit.events).toEqual([])
+  })
+
+  test('refuses to take over another member\'s pending organisation', async () => {
+    const database = provisioningDatabase({
+      existing: [{ ...pendingRow, created_by_user_id: 'user-2' }],
+    })
+    const { dependencies, audit } = setup(database)
+    const identity = unusedIdentity()
+
+    const response = await app(dependencies, identity).handle(
+      post({ name: 'General Hospital', slug: 'general' }),
+    )
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ error: { code: 'CONFLICT' } })
+    expect(identity.calls).toEqual([])
+    expect(database.statements.some((sql) => /update control\.organisation\s/.test(sql))).toBe(false)
+    expect(audit.events).toEqual([])
+  })
+
+  test('refuses a pending organisation with no recorded creator', async () => {
+    const database = provisioningDatabase({
+      existing: [{ ...pendingRow, created_by_user_id: null }],
+    })
+    const { dependencies, audit } = setup(database)
+
+    const response = await app(dependencies, unusedIdentity()).handle(
+      post({ name: 'General Hospital', slug: 'general' }),
+    )
+
+    expect(response.status).toBe(409)
+    expect(database.statements.some((sql) => sql.includes('insert into control.organisation'))).toBe(false)
+    expect(audit.events).toEqual([])
+  })
+
+  test('lets the creator retry a pending organisation', async () => {
+    const database = provisioningDatabase({ existing: [pendingRow] })
+    const { dependencies, audit } = setup(database)
+    const identity = identityThat(async () => 'zitadel-1')
+
+    const response = await app(dependencies, identity).handle(
+      post({ name: 'General Hospital', slug: 'general' }),
+    )
+
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ id: ORGANISATION_ID, status: 'active' })
+    expect(identity.calls).toEqual(['General Hospital'])
+    expect(audit.events).toHaveLength(2)
   })
 
   test('maps a duplicate slug to a conflict and rolls the transaction back', async () => {

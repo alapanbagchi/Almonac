@@ -1,8 +1,8 @@
 # Almonac API — Elysia on Bun
 
-**Status: authentication and admin plane.** `apps/api` is an Elysia 2 (`2.0.0-rc.1`) service on Bun: `GET /health` and `GET /health/ready`, the error-envelope plugin, OpenAPI at `/openapi`, startup configuration validation, a bounded control PostgreSQL pool, SQL migrations for the `identity`, `control` and `audit` schemas (issuer-scoped identities, OIDC session metadata, invitations, tenancy, scoped roles and template versions, membership history, break-glass review and a catalogued append-only audit log), and a least-privilege `almonac_app` runtime role. Unit and integration tests cover the foundation.
+**Status: authentication and admin plane.** `apps/api` is an Elysia 2 (`2.0.0-rc.1`) service on Bun: `GET /health` and `GET /health/ready`, the error-envelope plugin, OpenAPI at `/openapi`, startup configuration validation, a bounded registry PostgreSQL pool, SQL migrations for the `identity`, `control` and `audit` schemas (issuer-scoped identities, OIDC session metadata, invitations, tenancy, scoped roles and template versions, membership history, break-glass review and a catalogued append-only audit log), and a least-privilege `almonac_app` runtime role. Unit and integration tests cover the foundation.
 
-OpenID Connect authentication is implemented on `/v1/auth`: login-attempt start, callback exchange, step-up, session read and logout. The API owns the flow, verifies the ID token once, and issues an opaque server-side session token; the web app relays the authorization code and state and sets the cookie. Bearer authentication is enforced on the session and logout routes and reads the session, user, memberships and permissions. First-party credential entry is implemented (ADR-016): `POST /v1/auth/register` stores a pending registration with a bcrypt hash and a token hash, `POST /v1/auth/verify-email` consumes it and creates the Zitadel user with a verified address, and `POST /v1/auth/password-login` creates a Zitadel session through the login client and returns a callback URL. No identity exists before the address is verified, and the hosted login is not part of a normal sign-in. `POST /v1/onboarding/organisation` creates the caller's first organisation, instantiates the role catalogue, makes the caller its organisation administrator and audits the change. The admin plane on `/v1/admin` provisions organisations through the Zitadel management API, manages hospitals and domains, invitations, memberships and roles, and reads the audit log. Tenant resolution, permission guards on clinical domain routes, hospital databases and domain features are not implemented yet. Everything below is the intended architecture, binding on whoever implements it. Before writing code, check the Elysia version and read that version's documentation; do not copy examples from an older release.
+OpenID Connect authentication is implemented on `/v1/auth`: password login or invitation registration, callback exchange, step-up, session read and logout. The API owns the flow, verifies the ID token once, and issues an opaque server-side session token; the web app relays the authorization code and state and sets the cookie. Bearer authentication is enforced on the session and logout routes and reads the session, user, memberships and permissions. First-party credential entry is implemented (ADR-016): `POST /v1/auth/register` stores a pending registration with a bcrypt hash and a token hash, `POST /v1/auth/verify-email` consumes it and creates the Zitadel user with a verified address, and `POST /v1/auth/password-login` creates a Zitadel session through the login client and returns a callback URL. No identity exists before the address is verified, and the hosted login is not part of a normal sign-in. `POST /v1/onboarding/organisation` creates the caller's first organisation, instantiates the role catalogue, makes the caller its superadmin and audits the change. The admin plane on `/v1/admin` provisions organisations through the Zitadel management API, manages hospitals and domains, invitations, memberships and roles, and reads the audit log. Tenant resolution, permission guards on clinical domain routes, organisation database schemas and hospital domain features are not implemented yet. Everything below is the intended architecture, binding on whoever implements it. Before writing code, check the Elysia version and read that version's documentation; do not copy examples from an older release.
 
 The API is a modular monolith owning the Control, Hospital and Terminology domains. It authorises every request, resolves the tenant, and is the only service that talks to PostgreSQL.
 
@@ -120,8 +120,8 @@ API versioning and the root path are **not decided** for new features (see ADR-0
 
 ```text
 Request → authenticate (session/token) → resolve hospital (registry + header/route)
-        → verify active membership → evaluate permission → route → service → repository
-        → hospital pool → hospital database
+        → verify active membership → evaluate permission → route → controller → repository
+        → organisation pool → organisation database → hospital scope
 ```
 
 - The hospital ID is a selector. Access requires an active membership row for the authenticated user in that hospital, checked server-side per request.
@@ -134,18 +134,19 @@ Request → authenticate (session/token) → resolve hospital (registry + header
 
 ## 5. Tenant database management
 
-- Tenant metadata lives in the control DB: hospital ID, database identifier, secret reference, schema version, status. It is written only by provisioning.
-- Resolve the hospital from the registry, load credentials from the secret manager, and use a **pre-created pool per hospital**. Never build a connection string from a client value.
-- Pools are keyed by hospital ID, bounded (max connections per hospital), and evicted when idle. A request must not create a pool as a side effect.
-- Each hospital has its own database role, granted only on its own database. Application roles are never database owners, never superusers and never have `CREATEDB`/`CREATEROLE`.
-- Restrict `CONNECT` on each hospital database to its role (revoke the default `PUBLIC` grant), keep `public` schema privileges minimal, and set a safe `search_path`.
+- Tenant metadata lives in the registry DB: organisation ID, database identifier, secret reference, schema version, status. It is written only by provisioning.
+- Resolve the organisation from the registry, load credentials from the secret manager, and use a **pre-created pool per organisation**. Never build a connection string from a client value.
+- Pools are keyed by organisation ID, bounded (max connections per organisation), and evicted when idle. A request must not create a pool as a side effect.
+- The target is one database role per organisation, granted only on its own database. Today the shared `almonac_app` role has `CONNECT`; per-organisation credentials are a follow-up (ADR-018). Application roles are never database owners, never superusers and never have `CREATEDB`/`CREATEROLE`.
+- Provisioning uses the separate `DATABASE_PROVISION_URL` login only to create the database and set grants. Request paths never use it.
+- Restrict `CONNECT` on each organisation database to its role (revoke the default `PUBLIC` grant), keep `public` schema privileges minimal, and set a safe `search_path`.
 - One transaction per unit of work, opened on the tenant's pool; never hold a transaction open across an HTTP call.
 - On connection failure, fail the request with 503 and a request ID. Do not retry writes blindly; reads may retry once with backoff.
-- Never reuse a pool or transaction across hospitals, and never keep a "current tenant" in a global.
+- Never reuse a pool or transaction across organisations, and never keep a "current tenant" in a global.
 
 ## 6. Terminology
 
-Terminology routes read only the terminology database. Clinical features call the terminology service/API for concepts and mappings; they do not join across databases and do not copy terminology tables into hospital databases. Store the stable concept identifier plus source and version on clinical records, so display does not require a live lookup. Hospital-specific formulary and preferences live in hospital storage.
+Terminology routes read only the terminology database. Clinical features call the terminology service/API for concepts and mappings; they do not join across databases and do not copy terminology tables into tenant databases. Store the stable concept identifier plus source and version on clinical records, so display does not require a live lookup. Hospital-specific formulary and preferences live in tenant storage, scoped by hospital.
 
 ## 7. Errors
 

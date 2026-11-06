@@ -10,6 +10,7 @@ import { listHospitals } from '../../src/controllers/admin/hospitals/list-hospit
 import { setPrimaryDomain } from '../../src/controllers/admin/hospitals/set-primary-domain'
 import { verifyDomain } from '../../src/controllers/admin/hospitals/verify-domain'
 import { withTransaction } from '../../src/db/pool'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 import type { AdminRequestContext } from '../../src/guards/admin-context'
 import type { AppUser } from '../../src/repositories/app-user-repository'
 import type { WebSession } from '../../src/repositories/session-repository'
@@ -147,6 +148,7 @@ function dependencies(options: {
         throw new Error('the identity provider must not be called')
       },
     },
+    organisationDatabase: fakeOrganisationDatabase(),
   }
 }
 

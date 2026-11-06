@@ -17,13 +17,18 @@ export interface Organisation {
   readonly zitadelOrgId: string | null
   readonly name: string
   readonly slug: string
+  readonly createdByUserId: string | null
   readonly status: OrganisationStatus
   readonly provisionedAt: Date | null
   readonly createdAt: Date
 }
 
 export interface OrganisationRepository {
-  createPending(name: string, slug: string): Promise<Organisation>
+  createPending(
+    name: string,
+    slug: string,
+    createdByUserId: string,
+  ): Promise<Organisation>
   findById(id: string): Promise<Organisation | null>
   findBySlug(slug: string): Promise<Organisation | null>
   listAll(page: PageRequest): Promise<Organisation[]>
@@ -40,16 +45,19 @@ export interface OrganisationRepository {
   ): Promise<ReadonlyMap<string, string>>
 }
 
-const COLUMNS = 'id, zitadel_org_id, name, slug, status, provisioned_at, created_at'
+const COLUMNS =
+  'id, zitadel_org_id, name, slug, created_by_user_id, status, provisioned_at, created_at'
 
 /** Persistence for control.organisation: SQL and row mapping, no policy. */
 export function createOrganisationRepository(db: DatabaseQuery): OrganisationRepository {
   return {
-    async createPending(name, slug) {
+    async createPending(name, slug, createdByUserId) {
       try {
         const result = await db.query(
-          `insert into control.organisation (name, slug) values ($1, $2) returning ${COLUMNS}`,
-          [name, slug],
+          `insert into control.organisation (name, slug, created_by_user_id)
+           values ($1, $2, $3)
+           returning ${COLUMNS}`,
+          [name, slug, createdByUserId],
         )
         return mapOrganisation(result.rows[0])
       } catch (error) {
@@ -148,6 +156,7 @@ function mapOrganisation(value: unknown): Organisation {
     zitadelOrgId: nullableStringField(row, 'zitadel_org_id'),
     name: stringField(row, 'name'),
     slug: stringField(row, 'slug'),
+    createdByUserId: nullableStringField(row, 'created_by_user_id'),
     status: organisationStatus(stringField(row, 'status')),
     provisionedAt: nullableDateField(row, 'provisioned_at'),
     createdAt: dateField(row, 'created_at'),

@@ -17,6 +17,8 @@ import { createAuditWriter, type AuditSink } from '../../../src/shared/audit-wri
 import { createRateLimitRepository } from '../../../src/repositories/rate-limit-repository'
 import { createPendingRegistrationRepository } from '../../../src/repositories/pending-registration-repository'
 import { hashToken, mintToken } from '../../../src/shared/tokens'
+import { organisationDatabaseName } from '../../../src/shared/organisation-database'
+import { createOrganisationDatabaseProvisioner } from '../../../src/db/organisation-database'
 import { createSessionRepository } from '../../../src/repositories/session-repository'
 import { createAccessRepository } from '../../../src/repositories/access-repository'
 import { createAuthorizationRepository } from '../../../src/repositories/authorization-repository'
@@ -71,6 +73,13 @@ const appPool = new Pool({
   connectionString: databaseUrl,
   options: `-c role=${CONTROL_RUNTIME_ROLE}`,
 })
+
+/** Tests must not create one database per organisation on the test server. */
+const organisationDatabase = {
+  async provision(organisationId: string) {
+    return organisationDatabaseName(organisationId)
+  },
+}
 
 async function withTransaction(
   db: Pool,
@@ -340,6 +349,7 @@ describe('control database schema', () => {
       'identity.rate_limit',
       'identity.pending_registration',
       'control.organisation',
+      'control.organisation_database',
       'control.hospital',
       'control.hospital_domain',
       'control.schema_metadata',
@@ -369,12 +379,67 @@ describe('control database schema', () => {
     expect(partitions.rows[0]!.count).toBeGreaterThanOrEqual(3)
   })
 
+  test('derives the tenant database name from the organisation', async () => {
+    const organisationId = randomUUID()
+    await ownerPool.query(
+      `insert into control.organisation (id, name, slug) values ($1, 'Tenant Name Check', $2)`,
+      [organisationId, `tenant-${organisationId.slice(0, 8)}`],
+    )
+
+    try {
+      await expect(
+        ownerPool.query(
+          'insert into control.organisation_database (organisation_id, database_name) values ($1, $2)',
+          [organisationId, `almonac_org_${'0'.repeat(32)}`],
+        ),
+      ).rejects.toThrow(/organisation_database_name_check/)
+    } finally {
+      await ownerPool.query(
+        'delete from control.organisation_database where organisation_id = $1',
+        [organisationId],
+      )
+      await ownerPool.query('delete from control.organisation where id = $1', [organisationId])
+    }
+  })
+
   test('records the schema version', async () => {
     const result = await ownerPool.query<{ version: number }>(
       'select version from control.schema_metadata where id = 1',
     )
 
-    expect(result.rows[0]?.version).toBe(13)
+    expect(result.rows[0]?.version).toBe(15)
+  })
+
+  test('creates a tenant database with only the runtime role connected', async () => {
+    const organisationId = randomUUID()
+    const name = organisationDatabaseName(organisationId)
+    const provisioner = createOrganisationDatabaseProvisioner({ adminUrl: databaseUrl })
+
+    try {
+      expect(await provisioner.provision(organisationId)).toBe(name)
+
+      const database = await ownerPool.query<{ count: number }>(
+        'select count(*)::int as count from pg_database where datname = $1',
+        [name],
+      )
+      expect(database.rows[0]!.count).toBe(1)
+
+      const access = await ownerPool.query<{ runtime: boolean; public: boolean }>(
+        `select has_database_privilege($2, $1, 'CONNECT') as runtime,
+                exists (
+                  select 1
+                    from pg_database as database,
+                         aclexplode(coalesce(database.datacl, acldefault('d', database.datdba))) as acl
+                   where database.datname = $1
+                     and acl.grantee = 0
+                     and acl.privilege_type = 'CONNECT'
+                ) as public`,
+        [name, CONTROL_RUNTIME_ROLE],
+      )
+      expect(access.rows[0]).toEqual({ runtime: true, public: false })
+    } finally {
+      await ownerPool.query(`drop database if exists ${name}`)
+    }
   })
 })
 
@@ -392,6 +457,7 @@ describe('runtime privileges', () => {
       can_insert_break_glass_review: boolean
       can_update_rate_limit: boolean
       can_delete_rate_limit: boolean
+      can_delete_organisation_database: boolean
     }>(
       `select
          current_user as runtime_role,
@@ -404,7 +470,8 @@ describe('runtime privileges', () => {
          has_table_privilege('control.invitation_role', 'DELETE') as can_delete_invitation_role,
          has_table_privilege('control.break_glass_review', 'INSERT') as can_insert_break_glass_review,
          has_table_privilege('identity.rate_limit', 'UPDATE') as can_update_rate_limit,
-         has_table_privilege('identity.rate_limit', 'DELETE') as can_delete_rate_limit`,
+         has_table_privilege('identity.rate_limit', 'DELETE') as can_delete_rate_limit,
+         has_table_privilege('control.organisation_database', 'DELETE') as can_delete_organisation_database`,
     )
     const row = result.rows[0]!
 
@@ -419,6 +486,7 @@ describe('runtime privileges', () => {
     expect(row.can_insert_break_glass_review).toBe(true)
     expect(row.can_update_rate_limit).toBe(true)
     expect(row.can_delete_rate_limit).toBe(false)
+    expect(row.can_delete_organisation_database).toBe(false)
   })
 
   test('keeps the runtime role when reset and drops it with set role none', async () => {
@@ -1026,11 +1094,13 @@ describe('access model', () => {
       transaction: runTransaction,
       audit: { write: async () => {} },
       organisationIdentity: { create: async () => `zitadel-${slug}` },
+      organisationDatabase,
     }
     const input = {
       name: `Provision ${suffix}`,
       slug,
       roleTemplates: ['superadmin', 'org_admin', 'hospital_admin', 'clinician', 'auditor'],
+      createdByUserId: admin,
     }
 
     const created = (await provisionOrganisation(provisioning, context, input)).organisation
@@ -2626,6 +2696,7 @@ describe('invitation service', () => {
           return `zitadel-${name}-${randomUUID()}`
         },
       },
+      organisationDatabase,
       mailer: {
         async send(input) {
           sent.token = input.token
@@ -2805,6 +2876,7 @@ describe('admin routes', () => {
           return `zitadel-${name}-${randomUUID()}`
         },
       },
+      organisationDatabase,
     }
   }
 
@@ -3692,6 +3764,7 @@ describe('onboarding service', () => {
       transaction: runTransaction,
       audit,
       organisationIdentity: { create: createIdentity },
+      organisationDatabase,
     }
   }
 

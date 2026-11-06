@@ -12,6 +12,7 @@ describe('loadConfig', () => {
       nodeEnv: 'development',
       port: 3001,
       databaseUrl: validDatabaseUrl,
+      databaseProvisionUrl: validDatabaseUrl,
     })
   })
 
@@ -24,10 +25,20 @@ describe('loadConfig', () => {
       NODE_ENV: 'production',
       PORT: '8080',
       DATABASE_URL: `${validDatabaseUrl}?sslmode=verify-full`,
+      DATABASE_PROVISION_URL: `${validDatabaseUrl}?sslmode=verify-full`,
     })
 
     expect(config.nodeEnv).toBe('production')
     expect(config.port).toBe(8080)
+  })
+
+  test('requires a separate provisioning login in production', () => {
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        DATABASE_URL: `${validDatabaseUrl}?sslmode=verify-full`,
+      }),
+    ).toThrow(ConfigError)
   })
 
   test('rejects production without verify-full', () => {
@@ -36,6 +47,7 @@ describe('loadConfig', () => {
         loadConfig({
           NODE_ENV: 'production',
           DATABASE_URL: `${validDatabaseUrl}${query}`,
+          DATABASE_PROVISION_URL: `${validDatabaseUrl}?sslmode=verify-full`,
         }),
       ).toThrow(ConfigError)
     }

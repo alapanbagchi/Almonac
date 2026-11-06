@@ -1,6 +1,6 @@
 # ADR-001: Separate the control plane from the hospital data plane
 
-- **Status:** Accepted. The control plane is implemented. The hospital and terminology planes are not implemented.
+- **Status:** Accepted. The control plane is implemented. The tenant and terminology planes are not implemented.
 - **Date:** 2026-11-03
 - **Deciders:** Architecture, Backend, Security
 - **Related:** ADR-002, ADR-004, ADR-005
@@ -21,7 +21,7 @@ Storing both concerns in one schema makes the second unavoidable: user, membersh
 Split the backend into two planes with distinct data stores and distinct access rules:
 
 - **Control plane** — organisations, hospitals, platform users, memberships, invitations, roles/permissions, terminology release registry. No clinical data. Accessed by platform administration and by every request's authentication, but clinical endpoints read from it only to resolve identity and membership.
-- **Hospital data plane** — patients, encounters, orders, notes, appointments, documents, local formulary. Every table carries `hospital_id` and is reachable only with a validated tenant context.
+- **Tenant data plane** — patients, encounters, orders, notes, appointments, documents, local formulary, one database per organisation (ADR-018). Every clinical table carries `hospital_id` and is reachable only with a validated organisation and hospital context.
 
 In code, this is visible as domains: `domains/control`, `domains/hospital`, `domains/terminology` (shared read-only reference data, see ADR-005). A domain may call another domain's **service**, never its repository.
 
@@ -31,11 +31,11 @@ Positive:
 
 - A missing tenant filter is a bug in a small, reviewable area rather than anywhere in the schema.
 - Access to clinical data requires two independent things: a session and a resolved hospital. Neither is optional.
-- Platform administration cannot accidentally read patient records, because the control-plane credentials cannot reach hospital databases.
+- Platform administration cannot accidentally read patient records, because the control-plane credentials cannot reach tenant databases.
 
 Negative:
 
-- Two connection pools, two migration targets, two backup policies.
+- Separate connection pools and migration targets: one control pool, one pool per active organisation, and separate backup policies.
 - Cross-plane reads (for example, a patient record needs a clinician's name) require an explicit call, or a deliberate denormalised copy of the display name.
 - Development setup is heavier: the Compose stack must run both.
 

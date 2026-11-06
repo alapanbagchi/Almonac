@@ -9,6 +9,7 @@ import { membershipsRouter } from '../../src/routes/memberships.router'
 import { rolesRouter } from '../../src/routes/roles.router'
 import { forbidden } from '../../src/shared/errors'
 import { mintToken } from '../../src/shared/tokens'
+import { fakeOrganisationDatabase } from './fake-organisation-database'
 
 const NOW = new Date()
 const TOKEN = mintToken().token
@@ -92,6 +93,7 @@ function dependencies(overrides: Partial<AdminDependencies> = {}): AdminDependen
         throw new Error('the identity provider must not be called')
       },
     },
+    organisationDatabase: fakeOrganisationDatabase(),
     ...overrides,
   }
 }
