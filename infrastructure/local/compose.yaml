@@ -25,9 +25,10 @@ services:
       ZITADEL_TELEMETRY_ENABLED: "false"
       ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: "false"
 
-      # First instance: one human IAM_OWNER and the login-client machine user.
-      # This stack does not create an Almonac project, OIDC application, SMTP
-      # provider or users. Product provisioning is not implemented.
+      # First instance: one human IAM_OWNER, a bootstrap machine user with
+      # IAM_OWNER and the login-client machine user. The bootstrap machine key
+      # is written to the bind mount; `make reset` uses it to create the
+      # Almonac project, role and OIDC application.
       ZITADEL_FIRSTINSTANCE_ORG_NAME: Almonac
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin@almonac.local
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: Local
@@ -36,6 +37,14 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: "${ZITADEL_ADMIN_PASSWORD:?set ZITADEL_ADMIN_PASSWORD in .env}"
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+
+      # Bootstrap machine user. Its key is not a product credential; it only
+      # provisions local objects after a reset.
+      ZITADEL_FIRSTINSTANCE_MACHINEKEYPATH: /zitadel/bootstrap/service-account.json
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: almonac-bootstrap
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: Almonac bootstrap
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINEKEY_EXPIRATIONDATE: ${BOOTSTRAP_KEY_EXPIRATION}
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINEKEY_TYPE: "1"
 
       # Login v2 is required in Zitadel 4.x, but this stack does not run the
       # login UI. The API only reads the redirect Location from the login client.
@@ -56,7 +65,8 @@ services:
     ports:
       - "127.0.0.1:${ZITADEL_EXTERNALPORT:-8080}:8080"
     volumes:
-      - zitadel-bootstrap:/zitadel/bootstrap:rw
+      # Bind mount so the host bootstrap script can read the machine key.
+      - ./.bootstrap:/zitadel/bootstrap:rw
     networks:
       - almonac-local
     depends_on:
@@ -110,4 +120,3 @@ networks:
 volumes:
   registry-postgres:
   zitadel-postgres:
-  zitadel-bootstrap:

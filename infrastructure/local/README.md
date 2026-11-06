@@ -43,16 +43,19 @@ Set the required values in `.env`:
 The stack embeds `POSTGRES_PASSWORD` in a local connection URL. Letters and
 digits avoid URL encoding problems. Use a different password for each database.
 
-Start the stack:
+Create `apps/api/.env` from its example (see below), then start everything
+from the repository root:
 
 ```sh
-docker compose up -d --wait
+make reset
 ```
 
 The first start creates the Zitadel database schema, the first instance, the
-administrator and the login client. It also creates the registry database and
-the registry test database. It does not create an Almonac project, OIDC
-application, SMTP provider or users. Product provisioning is not implemented.
+administrator, the login client and a bootstrap machine user with `IAM_OWNER`.
+`make reset` then creates the Almonac project, its role keys and the web OIDC
+application, and writes their credentials to `apps/api/.env`. It also creates
+the registry database and the registry test database. It does not create an
+SMTP provider or product users.
 
 Keep `ZITADEL_MASTERKEY` unchanged while the database volume exists. A
 different key makes the existing data unreadable.
@@ -88,20 +91,21 @@ DATABASE_URL=postgresql://almonac:<password>@127.0.0.1:5433/almonac_registry
 TEST_DATABASE_URL=postgresql://almonac:<password>@127.0.0.1:5433/almonac_registry_test
 ```
 
-Add the authentication and administration variables:
+Set the application and mail variables. `make reset` overwrites the Zitadel
+resource credentials on every run:
 
 | Variable | Local value |
 | --- | --- |
-| `ZITADEL_ISSUER` | `http://localhost:8080` |
-| `ZITADEL_CLIENT_ID` | OIDC application client ID |
-| `ZITADEL_CLIENT_SECRET` | OIDC application client secret |
+| `ZITADEL_ISSUER` | `http://localhost:8080`; written by `make reset` |
+| `ZITADEL_CLIENT_ID` | OIDC application client ID; written by `make reset` |
+| `ZITADEL_CLIENT_SECRET` | OIDC application client secret; written by `make reset` |
 | `ZITADEL_REDIRECT_URI` | `http://localhost:3000/api/auth/callback` |
 | `ZITADEL_POST_LOGOUT_URI` | `http://localhost:3000` |
 | `SEALING_KEY` | 32 random bytes, base64url |
 | `SEALING_KEY_VERSION` | `1` |
-| `ZITADEL_SERVICE_USER_ID` | machine user ID |
-| `ZITADEL_SERVICE_USER_KEY_ID` | machine key ID |
-| `ZITADEL_SERVICE_USER_PRIVATE_KEY` | machine key, PKCS#8 PEM |
+| `ZITADEL_SERVICE_USER_ID` | machine user ID; written by `make reset` |
+| `ZITADEL_SERVICE_USER_KEY_ID` | machine key ID; written by `make reset` |
+| `ZITADEL_SERVICE_USER_PRIVATE_KEY` | PKCS#8 PEM; written by `make reset` |
 | `SMTP_URL` | real relay, for example `smtps://smtp.provider.test:465` |
 | `SMTP_USER` | relay user name |
 | `SMTP_PASSWORD` | relay password |
@@ -109,11 +113,11 @@ Add the authentication and administration variables:
 | `MAIL_FROM_NAME` | display name, for example `Almonac` |
 | `WEB_PUBLIC_ORIGIN` | `http://localhost:3000` |
 
-The local Zitadel instance must contain an Almonac project, a web OIDC
-application with that redirect URI, and a machine user with `IAM_OWNER`. The
-product does not create these objects. Provision them through the Zitadel
-management API; this stack intentionally serves no product login UI. Reset the
-stack only when you can provision them again.
+The bootstrap machine user is created by Zitadel's first-instance setup and its
+key is written to `infrastructure/local/.bootstrap/service-account.json`.
+`make reset` copies that key out of the container, creates the project, roles
+and application, and replaces the credentials in `apps/api/.env`. The key is a
+local bootstrap credential, not a product credential.
 
 Then start the API:
 
@@ -185,13 +189,17 @@ Test with a real mailbox before inviting staff. A failed send surfaces as a
 
 ## Reset
 
+From the repository root:
+
 ```sh
-docker compose down -v
+make reset
 ```
 
-This deletes the Zitadel database, the registry database and the setup volume.
-The next start creates a fresh instance and empty registry databases. There is
-no migration path for local data.
+This deletes the Zitadel database, the registry database and the setup volume,
+recreates them, provisions the Almonac project and web client, and applies the
+control schema. It also rewrites the Zitadel credentials in `apps/api/.env`;
+restart a running API afterwards so it loads them. There is no migration path
+for local data.
 
 ## Troubleshooting
 
