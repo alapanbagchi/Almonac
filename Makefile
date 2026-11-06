@@ -23,4 +23,4 @@ reset:
 	cd $(API_DIR) && bun scripts/bootstrap-local-zitadel.ts
 	cd $(API_DIR) && bun run db:migrate
 	cd $(API_DIR) && DATABASE_URL="$$(sed -n 's/^TEST_DATABASE_URL=//p' .env)" bun run db:migrate
-	@echo "Done. Restart a running API so it loads the new Zitadel credentials."
+	@echo "Done. bun run dev reloads the new Zitadel credentials automatically."

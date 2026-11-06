@@ -128,6 +128,10 @@ bun run db:migrate
 bun run dev
 ```
 
+`bun run dev` restarts the API when `apps/api/.env` changes, so `make reset`
+can rewrite the Zitadel credentials without a manual restart. `bun start` does
+not watch the file and still needs a restart.
+
 Check readiness:
 
 ```sh
@@ -198,8 +202,8 @@ make reset
 This deletes the Zitadel database, the registry database and the setup volume,
 recreates them, provisions the Almonac project and web client, and applies the
 control schema. It also rewrites the Zitadel credentials in `apps/api/.env`;
-restart a running API afterwards so it loads them. There is no migration path
-for local data.
+`bun run dev` reloads them automatically. There is no migration path for local
+data.
 
 ## Troubleshooting
 
