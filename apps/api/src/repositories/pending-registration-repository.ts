@@ -37,6 +37,7 @@ export type ClaimedPendingRegistration = PendingRegistration & {
 export interface PendingRegistrationRepository {
   replace(input: NewPendingRegistration): Promise<void>
   claim(tokenHash: Buffer, leaseSeconds: number): Promise<ClaimedPendingRegistration | null>
+  wasConsumed(tokenHash: Buffer): Promise<boolean>
   release(id: string, claimId: string): Promise<boolean>
   finish(id: string, claimId: string): Promise<boolean>
 }
@@ -110,6 +111,17 @@ export function createPendingRegistrationRepository(
         claimedAt: registration.claimedAt,
         claimId: registration.claimId,
       }
+    },
+
+    /** A consumed link already finished; retrying it should not look broken. */
+    async wasConsumed(tokenHash) {
+      const result = await db.query(
+        `select 1
+           from identity.pending_registration
+          where token_hash = $1 and consumed_at is not null`,
+        [tokenHash],
+      )
+      return result.rows.length === 1
     },
 
     async release(id, claimId) {

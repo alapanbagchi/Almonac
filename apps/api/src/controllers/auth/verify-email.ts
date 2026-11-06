@@ -40,7 +40,15 @@ export async function verifyEmail(
   const registration = await dependencies.transaction((db) =>
     createPendingRegistrationRepository(db).claim(tokenHash, CLAIM_LEASE_SECONDS),
   )
-  if (registration === null) throw invalid()
+  if (registration === null) {
+    // A link may be opened twice. A consumed row means verification already
+    // succeeded, so report success instead of a misleading error.
+    const consumed = await createPendingRegistrationRepository(
+      dependencies.db,
+    ).wasConsumed(tokenHash)
+    if (consumed) return { status: 'verified' }
+    throw invalid()
+  }
 
   let userId: string
   try {

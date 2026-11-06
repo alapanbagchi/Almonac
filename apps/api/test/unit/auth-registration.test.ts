@@ -170,4 +170,22 @@ describe('email verification', () => {
     }
     expect(transactions).toBe(0)
   })
+
+  test('a link that already verified reports success', async () => {
+    const db = new FakeDatabase([
+      { match: /select 1\s+from identity\.pending_registration/, rows: [{ exists: 1 }] },
+    ])
+
+    const result = await verifyEmail(dependencies({ db }), CONTEXT, 'A'.repeat(43))
+
+    expect(result).toEqual({ status: 'verified' })
+    expect(db.statementsMatching(/select 1/)).toHaveLength(1)
+  })
+
+  test('an unknown but well-formed token stays invalid', async () => {
+    const failure = await rejection(verifyEmail(dependencies(), CONTEXT, 'A'.repeat(43)))
+
+    expect(failure.code).toBe('EMAIL_VERIFICATION_INVALID')
+    expect(failure.status).toBe(422)
+  })
 })
